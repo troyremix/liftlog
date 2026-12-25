@@ -60,6 +60,14 @@ export interface BodyMetricEntry {
   note?: string;
 }
 
+export interface VO2MaxEntry {
+  id: string;
+  dateISO: string; // YYYY-MM-DD
+  value: number; // mL/(kg·min)
+  source: 'apple-health-shortcut' | 'voice' | 'manual';
+  recordedAt: string;
+}
+
 export type PhotoTag = '正面' | '侧面' | '背面' | '状态';
 
 export interface ProgressPhoto {

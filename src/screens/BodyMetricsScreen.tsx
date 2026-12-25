@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -14,9 +14,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { estimateOneRM, useApp } from '../store/AppContext';
 import { AppleLineChart, ChartPoint } from '../components/AppleLineChart';
+import { StepRingCard } from '../components/StepRingCard';
 import { LiquidGlassView } from '../components/LiquidGlassSurface';
 import { ScalePressable } from '../components/ScalePressable';
-import { hapticTap } from '../services/nativeServices';
+import {
+  fetchPedometerSnapshot,
+  hapticTap,
+  PedometerSnapshot,
+  subscribeLiveSteps,
+} from '../services/nativeServices';
 import { ceramicCard, cardShadow, colors, radii } from '../theme/appleTheme';
 
 type MetricTab = 'weight' | 'bodyFat' | 'measure' | 'strength';
@@ -54,6 +60,30 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
   const [armInput, setArmInput] = useState('');
   const [thighInput, setThighInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
+
+  // Hardware Pedometer moved here cleanly from Home
+  const [pedometer, setPedometer] = useState<PedometerSnapshot>({
+    available: true,
+    permissionStatus: 'undetermined',
+    todaySteps: 0,
+    last7Days: [],
+  });
+  const [liveBonusSteps, setLiveBonusSteps] = useState(0);
+
+  const loadSteps = useCallback(async (requestPerm = false) => {
+    const snap = await fetchPedometerSnapshot(requestPerm);
+    setPedometer(snap);
+    setLiveBonusSteps(0);
+  }, []);
+
+  useEffect(() => {
+    loadSteps(false);
+  }, [loadSteps]);
+
+  useEffect(() => {
+    if (pedometer.permissionStatus !== 'granted') return;
+    return subscribeLiveSteps((delta) => setLiveBonusSteps(delta));
+  }, [pedometer.permissionStatus]);
 
   const loggedExercises = useMemo(() => {
     const map = new Map<string, string>();
@@ -339,6 +369,21 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
             </View>
           </View>
         )}
+
+        {/* Hardware Pedometer Card (kept neatly in Body tab) */}
+        <StepRingCard
+          snapshot={pedometer}
+          liveBonusSteps={liveBonusSteps}
+          goal={settings.dailyStepGoal}
+          onRequestPermission={() => {
+            hapticTap(settings.hapticsEnabled);
+            loadSteps(true);
+          }}
+          onRefresh={() => {
+            hapticTap(settings.hapticsEnabled);
+            loadSteps(false);
+          }}
+        />
 
         {/* History List */}
         <View style={styles.card}>

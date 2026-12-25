@@ -34,6 +34,7 @@ export interface ParsedVoiceWorkoutResult {
   durationMinutes?: number;
   exercises: ParsedExerciseDraft[];
   bodyMetric: ParsedBodyMetricDraft | null;
+  vo2Max?: number;
 }
 
 // --- Bilingual Exercise Alias Map (maps rich CN + EN spoken forms to default exercise IDs) ---
@@ -561,9 +562,25 @@ function toKg(value: number, unit?: string): { kg: number; source: 'kg' | 'lbs' 
   return { kg: Math.round(value * 10) / 10, source: 'kg' };
 }
 
-function extractBodyMetrics(input: string): { metric: ParsedBodyMetricDraft | null; cleanedText: string } {
+function extractBodyMetrics(input: string): {
+  metric: ParsedBodyMetricDraft | null;
+  vo2Max?: number;
+  cleanedText: string;
+} {
   let text = input;
   const metric: ParsedBodyMetricDraft = {};
+  let vo2Max: number | undefined;
+
+  const vo2Re =
+    /(?:vo2\s*max|v\s*o\s*2\s*max|最大摄氧量|摄氧量|心肺适能|cardio\s*fitness)\s*(?:是|为|到了|:|=)?\s*(\d+(?:\.\d+)?)/i;
+  const vo2Match = text.match(vo2Re);
+  if (vo2Match) {
+    const val = parseFloat(vo2Match[1]);
+    if (!Number.isNaN(val) && val >= 15 && val <= 95) {
+      vo2Max = Math.round(val * 10) / 10;
+      text = text.replace(vo2Match[0], ' , ');
+    }
+  }
 
   const weightRe =
     /(?:体重|称重|body\s*weight|weight|bw)\s*(?:是|为|到了|降到|涨到|:|=)?\s*(\d+(?:\.\d+)?)\s*(kg|公斤|千克|斤|lbs?|pounds?|磅)?/i;
@@ -605,7 +622,7 @@ function extractBodyMetrics(input: string): { metric: ParsedBodyMetricDraft | nu
   }
 
   const hasAny = Object.values(metric).some((v) => typeof v === 'number');
-  return { metric: hasAny ? metric : null, cleanedText: text };
+  return { metric: hasAny ? metric : null, vo2Max, cleanedText: text };
 }
 
 export function inferMuscleGroup(name: string): MuscleGroup {
@@ -765,8 +782,8 @@ export function parseVoiceWorkoutText(
   // Step 2: Normalize remaining spoken Chinese & English numbers
   const normalized = normalizeSpokenNumbers(afterDate);
 
-  // Step 3: Extract body metrics (weight, body fat, measurements) if mentioned
-  const { metric: bodyMetric, cleanedText: workoutText } = extractBodyMetrics(normalized);
+  // Step 3: Extract body metrics & VO2max if mentioned
+  const { metric: bodyMetric, vo2Max, cleanedText: workoutText } = extractBodyMetrics(normalized);
 
   // Step 4: Build combined lookup list (user's custom exercises + bilingual alias dictionary)
   const libById = new Map(library.map((ex) => [ex.id, ex]));
@@ -892,5 +909,6 @@ export function parseVoiceWorkoutText(
     durationMinutes,
     exercises: parsedExercises,
     bodyMetric,
+    vo2Max,
   };
 }

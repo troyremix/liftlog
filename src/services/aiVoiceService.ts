@@ -79,6 +79,7 @@ interface GeminiRawSchema {
   dateISO?: string;
   title?: string;
   durationMinutes?: number | null;
+  vo2Max?: number | null;
   bodyMetric?: ParsedBodyMetricDraft | null;
   exercises?: {
     exerciseId?: string | null;
@@ -133,6 +134,7 @@ ${catalog}
   "dateISO": "YYYY-MM-DD",
   "title": "简洁中文训练标题，例如 胸肩分化训练",
   "durationMinutes": 45,
+  "vo2Max": 47.2,
   "bodyMetric": {
     "weightKg": 71.5,
     "bodyFatPct": 16.8,
@@ -152,7 +154,7 @@ ${catalog}
     }
   ]
 }
-如果未提到体态数据，bodyMetric 设为 null；如果未提到时长，durationMinutes 设为 null。`;
+如果未提到体态数据，bodyMetric 设为 null；如果未提到 VO2max/最大摄氧量，vo2Max 设为 null；如果未提到时长，durationMinutes 设为 null。`;
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
@@ -267,6 +269,11 @@ ${catalog}
     if (Object.keys(bm).length > 0) cleanBody = bm;
   }
 
+  const vo2Val =
+    typeof parsedRaw.vo2Max === 'number' && parsedRaw.vo2Max >= 15 && parsedRaw.vo2Max <= 95
+      ? Math.round(parsedRaw.vo2Max * 10) / 10
+      : undefined;
+
   const transcript = (parsedRaw.transcript || '').trim();
   const parsed: ParsedVoiceWorkoutResult = {
     rawText: transcript || '语音录入',
@@ -280,6 +287,7 @@ ${catalog}
         : undefined,
     exercises: normalizedExercises,
     bodyMetric: cleanBody,
+    vo2Max: vo2Val,
   };
 
   return {

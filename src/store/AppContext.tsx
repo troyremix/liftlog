@@ -10,6 +10,7 @@ import {
   PhotoTag,
   ProgressPhoto,
   ReminderSettings,
+  VO2MaxEntry,
   WorkoutExerciseEntry,
   WorkoutSession,
   WorkoutSet,
@@ -35,6 +36,7 @@ const STORAGE_KEYS = {
   ACTIVE_WORKOUT: 'liftlog_active_workout_v1',
   EXERCISES: 'liftlog_exercises_v1',
   BODY_METRICS: 'liftlog_body_metrics_v1',
+  VO2MAX: 'liftlog_vo2max_v1',
   PHOTOS: 'liftlog_photos_v1',
   SETTINGS: 'liftlog_settings_v1',
 };
@@ -47,8 +49,12 @@ export function estimateOneRM(weightKg: number, reps: number): number {
 
 export interface ExerciseBestRecord {
   maxWeight: number;
+  maxWeightReps: number;
   maxOneRM: number;
   bestSetLabel: string;
+  achievedDateISO: string;
+  lastSetLabel?: string;
+  lastDateISO?: string;
 }
 
 interface AppContextValue {
@@ -57,6 +63,7 @@ interface AppContextValue {
   activeWorkout: WorkoutSession | null;
   exercises: ExerciseDefinition[];
   bodyMetrics: BodyMetricEntry[];
+  vo2MaxEntries: VO2MaxEntry[];
   photos: ProgressPhoto[];
   settings: ReminderSettings;
 
@@ -89,6 +96,14 @@ interface AppContextValue {
   // Body metrics
   addBodyMetric: (entry: Omit<BodyMetricEntry, 'id' | 'recordedAt'>) => void;
   deleteBodyMetric: (id: string) => void;
+
+  // Apple Health VO2max
+  addVO2MaxEntry: (dateISO: string, value: number, source?: VO2MaxEntry['source']) => void;
+  importVO2MaxBatch: (
+    samples: { dateISO: string; value: number }[],
+    source?: VO2MaxEntry['source']
+  ) => number;
+  deleteVO2MaxEntry: (id: string) => void;
 
   // Photos vault
   addProgressPhoto: (payload: { uri: string; weightKg?: number; tag: PhotoTag; note?: string }) => void;
@@ -141,6 +156,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeWorkout, setActiveWorkout] = useState<WorkoutSession | null>(null);
   const [exercises, setExercises] = useState<ExerciseDefinition[]>(DEFAULT_EXERCISES);
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetricEntry[]>([]);
+  const [vo2MaxEntries, setVo2MaxEntries] = useState<VO2MaxEntry[]>([]);
   const [photos, setPhotos] = useState<ProgressPhoto[]>([]);
   const [settings, setSettings] = useState<ReminderSettings>(DEFAULT_SETTINGS);
 
@@ -172,6 +188,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const bmRaw = map.get(STORAGE_KEYS.BODY_METRICS);
         if (bmRaw) setBodyMetrics(JSON.parse(bmRaw));
+
+        const vo2Raw = map.get(STORAGE_KEYS.VO2MAX);
+        if (vo2Raw) setVo2MaxEntries(JSON.parse(vo2Raw));
 
         const phRaw = map.get(STORAGE_KEYS.PHOTOS);
         if (phRaw) setPhotos(JSON.parse(phRaw));
@@ -215,6 +234,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!hydrated) return;
     AsyncStorage.setItem(STORAGE_KEYS.BODY_METRICS, JSON.stringify(bodyMetrics)).catch(() => {});
   }, [bodyMetrics, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEYS.VO2MAX, JSON.stringify(vo2MaxEntries)).catch(() => {});
+  }, [vo2MaxEntries, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -335,26 +359,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRestRemainingSeconds(0);
   }, [restTimer?.notificationId]);
 
-  // Historical best records per exerciseId
+  // Historical best records per exerciseId (tracks maxWeight, best 1RM, date achieved & most recent session)
   const bestRecordMap = useMemo(() => {
     const map = new Map<string, ExerciseBestRecord>();
+    // workouts are sorted descending (newest first)
     for (const w of workouts) {
+      const wDate = new Date(w.startedAt);
+      const wISO = `${wDate.getFullYear()}-${`${wDate.getMonth() + 1}`.padStart(2, '0')}-${`${wDate.getDate()}`.padStart(2, '0')}`;
+
       for (const ex of w.exercises) {
+        let sessionTopWeight = -1;
+        let sessionTopReps = 0;
         for (const s of ex.sets) {
-          if (!s.completed || s.weightKg <= 0 || s.reps <= 0) continue;
+          if (!s.completed || s.reps <= 0) continue;
+          if (s.weightKg > sessionTopWeight || (s.weightKg === sessionTopWeight && s.reps > sessionTopReps)) {
+            sessionTopWeight = s.weightKg;
+            sessionTopReps = s.reps;
+          }
+        }
+
+        for (const s of ex.sets) {
+          if (!s.completed || s.reps <= 0) continue;
           const orm = estimateOneRM(s.weightKg, s.reps);
           const cur = map.get(ex.exerciseId);
-          if (!cur || orm > cur.maxOneRM || (orm === cur.maxOneRM && s.weightKg > cur.maxWeight)) {
+          if (!cur) {
             map.set(ex.exerciseId, {
-              maxWeight: Math.max(cur?.maxWeight ?? 0, s.weightKg),
-              maxOneRM: orm,
-              bestSetLabel: `${s.weightKg}kg × ${s.reps}`,
-            });
-          } else if (s.weightKg > cur.maxWeight) {
-            map.set(ex.exerciseId, {
-              ...cur,
               maxWeight: s.weightKg,
+              maxWeightReps: s.reps,
+              maxOneRM: orm,
+              bestSetLabel: s.weightKg > 0 ? `${s.weightKg}kg × ${s.reps}` : `自重 × ${s.reps}`,
+              achievedDateISO: wISO,
+              lastSetLabel:
+                sessionTopWeight > 0
+                  ? `${sessionTopWeight}kg × ${sessionTopReps}`
+                  : sessionTopReps > 0
+                    ? `自重 × ${sessionTopReps}`
+                    : undefined,
+              lastDateISO: wISO,
             });
+          } else {
+            const isHeavier =
+              s.weightKg > cur.maxWeight ||
+              (s.weightKg === cur.maxWeight && s.reps > cur.maxWeightReps);
+            const nextOneRM = Math.max(cur.maxOneRM, orm);
+            if (isHeavier) {
+              map.set(ex.exerciseId, {
+                ...cur,
+                maxWeight: s.weightKg,
+                maxWeightReps: s.reps,
+                maxOneRM: nextOneRM,
+                bestSetLabel: s.weightKg > 0 ? `${s.weightKg}kg × ${s.reps}` : `自重 × ${s.reps}`,
+                achievedDateISO: wISO,
+              });
+            } else if (nextOneRM > cur.maxOneRM) {
+              map.set(ex.exerciseId, {
+                ...cur,
+                maxOneRM: nextOneRM,
+              });
+            }
           }
         }
       }
@@ -674,6 +736,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBodyMetrics((prev) => prev.filter((m) => m.id !== id));
   }, []);
 
+  const addVO2MaxEntry = useCallback(
+    (dateISO: string, value: number, source: VO2MaxEntry['source'] = 'manual') => {
+      const rounded = Math.round(value * 10) / 10;
+      const item: VO2MaxEntry = {
+        id: makeId('vo2'),
+        dateISO,
+        value: rounded,
+        source,
+        recordedAt: new Date().toISOString(),
+      };
+      setVo2MaxEntries((prev) => {
+        const filtered = prev.filter((e) => e.dateISO !== dateISO);
+        return [...filtered, item].sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+      });
+    },
+    []
+  );
+
+  const importVO2MaxBatch = useCallback(
+    (
+      samples: { dateISO: string; value: number }[],
+      source: VO2MaxEntry['source'] = 'apple-health-shortcut'
+    ): number => {
+      if (samples.length === 0) return 0;
+      const nowISO = new Date().toISOString();
+      setVo2MaxEntries((prev) => {
+        const map = new Map<string, VO2MaxEntry>();
+        for (const e of prev) map.set(e.dateISO, e);
+        for (const s of samples) {
+          map.set(s.dateISO, {
+            id: makeId('vo2'),
+            dateISO: s.dateISO,
+            value: Math.round(s.value * 10) / 10,
+            source,
+            recordedAt: nowISO,
+          });
+        }
+        return Array.from(map.values()).sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+      });
+      return samples.length;
+    },
+    []
+  );
+
+  const deleteVO2MaxEntry = useCallback((id: string) => {
+    setVo2MaxEntries((prev) => prev.filter((e) => e.id !== id));
+  }, []);
+
   const addProgressPhoto = useCallback(
     (payload: { uri: string; weightKg?: number; tag: PhotoTag; note?: string }) => {
       const item: ProgressPhoto = {
@@ -745,6 +855,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
           savedBodyMetric = true;
         }
+      }
+
+      if (includeBody && parsed.vo2Max && parsed.vo2Max > 0) {
+        addVO2MaxEntry(parsed.dateISO, parsed.vo2Max, 'voice');
+        savedBodyMetric = true;
       }
 
       if (parsed.exercises.length === 0) {
@@ -841,7 +956,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       return { savedWorkout: finalSession, savedBodyMetric, prCount: summary.prCount };
     },
-    [addBodyMetric, bestRecordMap, bodyMetrics, exercises, settings.hapticsEnabled, settings.restDefaultSeconds]
+    [addBodyMetric, addVO2MaxEntry, bestRecordMap, bodyMetrics, exercises, settings.hapticsEnabled, settings.restDefaultSeconds]
   );
 
   const appendVoiceExercisesToActive = useCallback(
@@ -927,6 +1042,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const demo = createDemoData();
     setWorkouts(demo.workouts);
     setBodyMetrics(demo.bodyMetrics);
+    setVo2MaxEntries(demo.vo2MaxEntries);
   }, []);
 
   const clearAllData = useCallback(() => {
@@ -936,6 +1052,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setWorkouts([]);
     setActiveWorkout(null);
     setBodyMetrics([]);
+    setVo2MaxEntries([]);
     setPhotos([]);
     setExercises(DEFAULT_EXERCISES);
     cancelRestTimer().catch(() => {});
@@ -947,6 +1064,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeWorkout,
     exercises,
     bodyMetrics,
+    vo2MaxEntries,
     photos,
     settings,
     restTimer,
@@ -971,6 +1089,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     getExerciseBestRecord,
     addBodyMetric,
     deleteBodyMetric,
+    addVO2MaxEntry,
+    importVO2MaxBatch,
+    deleteVO2MaxEntry,
     addProgressPhoto,
     deleteProgressPhoto,
     updateSettings,

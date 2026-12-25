@@ -354,7 +354,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
   }, [draft]);
 
   const canSave = Boolean(
-    draft && (draft.exercises.length > 0 || (includeBodyMetric && draft.bodyMetric))
+    draft && (draft.exercises.length > 0 || (includeBodyMetric && (draft.bodyMetric || draft.vo2Max)))
   );
 
   const handleSaveAsSession = () => {
@@ -663,8 +663,8 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
                 )}
               </View>
 
-              {/* Body Metric Auto-Extracted Card */}
-              {draft.bodyMetric && (
+              {/* Body Metric / VO2max Auto-Extracted Card */}
+              {(draft.bodyMetric || draft.vo2Max !== undefined) && (
                 <View style={styles.card}>
                   <View style={styles.bodyHeader}>
                     <View style={styles.dateLeft}>
@@ -672,8 +672,8 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
                         <Ionicons name="analytics" size={15} color={colors.indigo} />
                       </View>
                       <View>
-                        <Text style={styles.cardHeading}>同时识别到体态数据</Text>
-                        <Text style={styles.dateISO}>将自动归入 {draft.dateISO} 体态曲线</Text>
+                        <Text style={styles.cardHeading}>同时识别到健康指标</Text>
+                        <Text style={styles.dateISO}>将自动归入 {draft.dateISO} 趋势曲线</Text>
                       </View>
                     </View>
                     <Switch
@@ -683,32 +683,39 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
                     />
                   </View>
                   <View style={styles.bodyPills}>
-                    {draft.bodyMetric.weightKg !== undefined && (
+                    {draft.vo2Max !== undefined && (
+                      <View style={[styles.bodyPill, { backgroundColor: '#FFEBF0' }]}>
+                        <Text style={[styles.bodyPillText, { color: '#FF2D55' }]}>
+                          VO2max {draft.vo2Max} mL/kg·min
+                        </Text>
+                      </View>
+                    )}
+                    {draft.bodyMetric?.weightKg !== undefined && (
                       <View style={styles.bodyPill}>
                         <Text style={styles.bodyPillText}>体重 {draft.bodyMetric.weightKg} kg</Text>
                       </View>
                     )}
-                    {draft.bodyMetric.bodyFatPct !== undefined && (
+                    {draft.bodyMetric?.bodyFatPct !== undefined && (
                       <View style={styles.bodyPill}>
                         <Text style={styles.bodyPillText}>体脂 {draft.bodyMetric.bodyFatPct}%</Text>
                       </View>
                     )}
-                    {draft.bodyMetric.chestCm !== undefined && (
+                    {draft.bodyMetric?.chestCm !== undefined && (
                       <View style={styles.bodyPill}>
                         <Text style={styles.bodyPillText}>胸围 {draft.bodyMetric.chestCm} cm</Text>
                       </View>
                     )}
-                    {draft.bodyMetric.waistCm !== undefined && (
+                    {draft.bodyMetric?.waistCm !== undefined && (
                       <View style={styles.bodyPill}>
                         <Text style={styles.bodyPillText}>腰围 {draft.bodyMetric.waistCm} cm</Text>
                       </View>
                     )}
-                    {draft.bodyMetric.armCm !== undefined && (
+                    {draft.bodyMetric?.armCm !== undefined && (
                       <View style={styles.bodyPill}>
                         <Text style={styles.bodyPillText}>臂围 {draft.bodyMetric.armCm} cm</Text>
                       </View>
                     )}
-                    {draft.bodyMetric.thighCm !== undefined && (
+                    {draft.bodyMetric?.thighCm !== undefined && (
                       <View style={styles.bodyPill}>
                         <Text style={styles.bodyPillText}>腿围 {draft.bodyMetric.thighCm} cm</Text>
                       </View>

@@ -1,4 +1,12 @@
-import { BodyMetricEntry, ExerciseDefinition, MuscleGroup, ReminderSettings, WorkoutSession, WorkoutTemplate } from '../types/models';
+import {
+  BodyMetricEntry,
+  ExerciseDefinition,
+  MuscleGroup,
+  ReminderSettings,
+  VO2MaxEntry,
+  WorkoutSession,
+  WorkoutTemplate,
+} from '../types/models';
 import { colors } from '../theme/appleTheme';
 
 export const MUSCLE_GROUPS: MuscleGroup[] = ['胸', '背', '腿', '肩', '手臂', '核心', '其他'];
@@ -87,6 +95,7 @@ export const DEFAULT_SETTINGS: ReminderSettings = {
 export function createDemoData(): {
   workouts: WorkoutSession[];
   bodyMetrics: BodyMetricEntry[];
+  vo2MaxEntries: VO2MaxEntry[];
 } {
   const now = new Date();
   const daysAgo = (d: number, hour = 19) => {
@@ -334,5 +343,27 @@ export function createDemoData(): {
     };
   });
 
-  return { workouts, bodyMetrics };
+  const vo2Points = [
+    { d: 42, v: 44.3 },
+    { d: 35, v: 44.8 },
+    { d: 28, v: 45.2 },
+    { d: 21, v: 45.9 },
+    { d: 14, v: 46.1 },
+    { d: 9, v: 46.7 },
+    { d: 4, v: 47.0 },
+    { d: 1, v: 47.4 },
+  ];
+
+  const vo2MaxEntries: VO2MaxEntry[] = vo2Points.map((p, idx) => {
+    const dt = daysAgo(p.d, 18);
+    return {
+      id: `demo-vo2-${idx}`,
+      dateISO: toISODate(dt),
+      value: p.v,
+      source: 'apple-health-shortcut',
+      recordedAt: dt.toISOString(),
+    };
+  });
+
+  return { workouts, bodyMetrics, vo2MaxEntries };
 }

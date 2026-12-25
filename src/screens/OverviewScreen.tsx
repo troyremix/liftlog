@@ -1,26 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store/AppContext';
-import { WORKOUT_TEMPLATES } from '../data/defaultExercises';
-import {
-  fetchPedometerSnapshot,
-  hapticTap,
-  PedometerSnapshot,
-  subscribeLiveSteps,
-} from '../services/nativeServices';
-import { StepRingCard } from '../components/StepRingCard';
-import { WorkoutDetailModal } from '../components/WorkoutDetailModal';
-import { LiquidGlassView } from '../components/LiquidGlassSurface';
+import { VO2MaxCard } from '../components/VO2MaxCard';
 import { ScalePressable } from '../components/ScalePressable';
-import { TabKey, WorkoutSession } from '../types/models';
+import { hapticSelection, hapticTap } from '../services/nativeServices';
+import { TabKey } from '../types/models';
 import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 interface OverviewScreenProps {
@@ -29,407 +22,322 @@ interface OverviewScreenProps {
 }
 
 const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-const MON_TO_SUN = ['一', '二', '三', '四', '五', '六', '日'];
 
-function formatShortDate(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
-}
+// Core big lifts pinned first when browsing PRs
+const CORE_LIFT_IDS = [
+  'ex-bench-barbell',
+  'ex-squat',
+  'ex-deadlift',
+  'ex-ohp',
+  'ex-barbell-row',
+  'ex-pullup',
+  'ex-incline-db',
+  'ex-rdl',
+];
 
-function toLocalISODate(d: Date): string {
-  return `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, '0')}-${`${d.getDate()}`.padStart(2, '0')}`;
-}
+const SHORT_EN_KEYWORDS: Record<string, string> = {
+  'ex-bench-barbell': 'bench press 卧推',
+  'ex-incline-db': 'incline dumbbell 上斜卧推',
+  'ex-squat': 'squat 深蹲',
+  'ex-deadlift': 'deadlift 硬拉',
+  'ex-rdl': 'rdl romanian 罗马尼亚硬拉',
+  'ex-ohp': 'ohp shoulder press 推举 肩推',
+  'ex-barbell-row': 'row barbell 划船',
+  'ex-pullup': 'pullup pull up 引体向上',
+  'ex-lat-pulldown': 'pulldown lat 高位下拉',
+  'ex-lateral-raise': 'lateral raise 侧平举',
+  'ex-barbell-curl': 'curl bicep 弯举',
+  'ex-tricep-pushdown': 'pushdown tricep 下压',
+};
 
 export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, onOpenVoice }) => {
   const {
+    exercises,
     workouts,
+    vo2MaxEntries,
     activeWorkout,
-    bodyMetrics,
     settings,
-    startTemplateWorkout,
-    startEmptyWorkout,
-    deleteWorkoutSession,
+    getExerciseBestRecord,
     loadDemoData,
   } = useApp();
 
-  const [pedometer, setPedometer] = useState<PedometerSnapshot>({
-    available: true,
-    permissionStatus: 'undetermined',
-    todaySteps: 0,
-    last7Days: [],
-  });
-  const [liveBonusSteps, setLiveBonusSteps] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
-  const [selectedWorkout, setSelectedWorkout] = useState<WorkoutSession | null>(null);
-
-  const loadSteps = useCallback(async (requestPerm = false) => {
-    const snap = await fetchPedometerSnapshot(requestPerm);
-    setPedometer(snap);
-    setLiveBonusSteps(0);
-  }, []);
-
-  useEffect(() => {
-    loadSteps(false);
-  }, [loadSteps]);
-
-  useEffect(() => {
-    if (pedometer.permissionStatus !== 'granted') return;
-    return subscribeLiveSteps((delta) => {
-      setLiveBonusSteps(delta);
-    });
-  }, [pedometer.permissionStatus]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadSteps(false);
-    setRefreshing(false);
-  };
+  const [query, setQuery] = useState('');
+  const [selectedExId, setSelectedExId] = useState<string>('ex-bench-barbell');
 
   const todayLabel = useMemo(() => {
     const now = new Date();
     return `${now.getMonth() + 1}月${now.getDate()}日 · ${WEEKDAY_CN[now.getDay()]}`;
   }, []);
 
-  // Build Mon-Sun weekly training rhythm strip
-  const weekRhythm = useMemo(() => {
-    const now = new Date();
-    const todayISO = toLocalISODate(now);
-    const dayOfWeek = now.getDay(); // 0=Sun..6=Sat
-    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset);
-
-    const trainedSet = new Set(workouts.map((w) => toLocalISODate(new Date(w.startedAt))));
-
-    const days = MON_TO_SUN.map((label, idx) => {
-      const dt = new Date(monday);
-      dt.setDate(monday.getDate() + idx);
-      const iso = toLocalISODate(dt);
-      return {
-        label,
-        dayNum: dt.getDate(),
-        iso,
-        isToday: iso === todayISO,
-        trained: trainedSet.has(iso),
-      };
+  // Build ordered exercise list: exercises with logged PRs first, then core lifts, then the rest
+  const rankedExercises = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = exercises.filter((ex) => {
+      if (!q) return true;
+      const extra = SHORT_EN_KEYWORDS[ex.id] || '';
+      return (
+        ex.name.toLowerCase().includes(q) ||
+        ex.muscleGroup.toLowerCase().includes(q) ||
+        extra.toLowerCase().includes(q)
+      );
     });
 
-    const trainedCountThisWeek = days.filter((d) => d.trained).length;
-    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const recent = workouts.filter((w) => new Date(w.startedAt).getTime() >= cutoff);
-    const volume = recent.reduce((acc, w) => acc + w.totalVolumeKg, 0);
-    const totalPRs = workouts.reduce((acc, w) => acc + w.prCount, 0);
+    return [...filtered].sort((a, b) => {
+      const recA = getExerciseBestRecord(a.id);
+      const recB = getExerciseBestRecord(b.id);
+      if (recA && !recB) return -1;
+      if (!recA && recB) return 1;
+      const coreIdxA = CORE_LIFT_IDS.indexOf(a.id);
+      const coreIdxB = CORE_LIFT_IDS.indexOf(b.id);
+      if (coreIdxA !== -1 && coreIdxB !== -1) return coreIdxA - coreIdxB;
+      if (coreIdxA !== -1) return -1;
+      if (coreIdxB !== -1) return 1;
+      return 0;
+    });
+  }, [exercises, query, getExerciseBestRecord]);
 
-    return { days, trainedCountThisWeek, recentCount: recent.length, volume, totalPRs };
-  }, [workouts]);
+  const activeExercise = useMemo(() => {
+    const exact = rankedExercises.find((e) => e.id === selectedExId);
+    return exact || rankedExercises[0] || exercises[0];
+  }, [rankedExercises, selectedExId, exercises]);
 
-  const latestMetric = bodyMetrics.length > 0 ? bodyMetrics[bodyMetrics.length - 1] : null;
-  const prevMetric = bodyMetrics.length > 1 ? bodyMetrics[bodyMetrics.length - 2] : null;
-  const weightDelta =
-    latestMetric && prevMetric
-      ? Math.round((latestMetric.weightKg - prevMetric.weightKg) * 10) / 10
-      : null;
+  const activeBest = activeExercise ? getExerciseBestRecord(activeExercise.id) : null;
+
+  // Quick Bento tiles for top 4 lifts
+  const topTiles = useMemo(() => {
+    return rankedExercises.slice(0, 4);
+  }, [rankedExercises]);
+
+  const isCompletelyEmpty = workouts.length === 0 && vo2MaxEntries.length === 0;
 
   return (
     <View style={styles.root}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Editorial Apple Header */}
+        {/* Minimal Editorial Header */}
         <View style={styles.header}>
-          <Text style={styles.dateSubtitle}>{todayLabel}</Text>
-          <View style={styles.titleRow}>
-            <Text style={styles.largeTitle}>今日概览</Text>
-            <ScalePressable
-              scaleTo={0.95}
+          <View>
+            <Text style={styles.dateKicker}>{todayLabel}</Text>
+            <Text style={styles.largeTitle}>LiftLog</Text>
+          </View>
+          {isCompletelyEmpty ? (
+            <TouchableOpacity
+              style={styles.demoLinkPill}
               onPress={() => {
                 hapticTap(settings.hapticsEnabled);
-                if (!activeWorkout) startEmptyWorkout();
-                onNavigateTab('workout');
+                loadDemoData();
               }}
             >
-              <LiquidGlassView
-                borderRadius={radii.pill}
-                glassEffectStyle="regular"
-                tintColor="rgba(0, 122, 255, 0.12)"
-                isInteractive
-                elevated={false}
-                style={styles.startGlassPill}
-              >
-                <View style={styles.startGlassInner}>
-                  <Ionicons name={activeWorkout ? 'barbell' : 'add'} size={17} color={colors.blue} />
-                  <Text style={styles.startGlassText}>{activeWorkout ? '继续训练' : '开练'}</Text>
-                </View>
-              </LiquidGlassView>
-            </ScalePressable>
-          </View>
-        </View>
-
-        {/* Active Workout Resume Glass Card */}
-        {activeWorkout && (
-          <ScalePressable onPress={() => onNavigateTab('workout')}>
-            <LiquidGlassView
-              borderRadius={radii.lg}
-              glassEffectStyle="regular"
-              tintColor="rgba(0, 122, 255, 0.10)"
-              isInteractive
-              elevated={false}
-              style={styles.activeGlass}
-            >
-              <View style={styles.activeInner}>
-                <View style={styles.activePulse} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.activeTitle}>训练进行中 · {activeWorkout.title}</Text>
-                  <Text style={styles.activeSub}>
-                    已添加 {activeWorkout.exercises.length} 个动作 · 轻点回到训练面板
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.blue} />
-              </View>
-            </LiquidGlassView>
-          </ScalePressable>
-        )}
-
-        {/* Weekly Rhythm Strip + Strength Hero Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={styles.cardTitleGroup}>
-              <View style={[styles.iconBadge, { backgroundColor: colors.blueSoft }]}>
-                <Ionicons name="barbell" size={16} color={colors.blue} />
-              </View>
-              <View>
-                <Text style={styles.cardTitle}>本周训练节律</Text>
-                <Text style={styles.cardSub}>已自律打卡 {weekRhythm.trainedCountThisWeek} 天</Text>
-              </View>
-            </View>
-            <TouchableOpacity onPress={() => onNavigateTab('workout')} hitSlop={8}>
-              <Text style={styles.linkText}>全部</Text>
+              <Text style={styles.demoLinkText}>加载演示数据</Text>
             </TouchableOpacity>
-          </View>
-
-          {/* 7-Day Mon-Sun Capsules */}
-          <View style={styles.rhythmRow}>
-            {weekRhythm.days.map((d) => (
-              <View
-                key={d.iso}
-                style={[
-                  styles.dayPill,
-                  d.trained && styles.dayPillTrained,
-                  d.isToday && !d.trained && styles.dayPillToday,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dayWeekday,
-                    d.trained && { color: colors.green },
-                    d.isToday && !d.trained && { color: colors.blue },
-                  ]}
-                >
-                  {d.label}
-                </Text>
-                <View
-                  style={[
-                    styles.dayDot,
-                    d.trained && styles.dayDotTrained,
-                    d.isToday && !d.trained && styles.dayDotToday,
-                  ]}
-                >
-                  {d.trained ? (
-                    <Ionicons name="checkmark" size={12} color="#FFFFFF" />
-                  ) : (
-                    <Text
-                      style={[
-                        styles.dayNumText,
-                        d.isToday && { color: colors.blue, fontWeight: '700' },
-                      ]}
-                    >
-                      {d.dayNum}
-                    </Text>
-                  )}
-                </View>
-              </View>
-            ))}
-          </View>
-
-          {/* 3-Column Editorial Metrics */}
-          <View style={styles.metricsRow}>
-            <View style={styles.metricItem}>
-              <Text style={styles.metricVal}>{weekRhythm.recentCount}</Text>
-              <Text style={styles.metricLabel}>近 7 天训练</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={styles.metricVal}>
-                {weekRhythm.volume >= 1000
-                  ? `${(weekRhythm.volume / 1000).toFixed(1)}t`
-                  : `${weekRhythm.volume}`}
-              </Text>
-              <Text style={styles.metricLabel}>近 7 天容量</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={[styles.metricVal, weekRhythm.totalPRs > 0 && { color: colors.gold }]}>
-                {weekRhythm.totalPRs}
-              </Text>
-              <Text style={styles.metricLabel}>累计新 PR</Text>
-            </View>
-          </View>
-
-          {/* Quick Split Launch Chips */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tplRow}>
-            {WORKOUT_TEMPLATES.map((tpl) => (
-              <ScalePressable
-                key={tpl.id}
-                scaleTo={0.95}
-                onPress={() => {
-                  hapticTap(settings.hapticsEnabled);
-                  startTemplateWorkout(tpl);
-                  onNavigateTab('workout');
-                }}
-              >
-                <View style={styles.tplChip}>
-                  <View style={[styles.tplDot, { backgroundColor: tpl.accentColor }]} />
-                  <Text style={styles.tplName}>{tpl.name}</Text>
-                </View>
-              </ScalePressable>
-            ))}
-          </ScrollView>
+          ) : activeWorkout ? (
+            <TouchableOpacity
+              style={styles.liveSessionPill}
+              onPress={() => onNavigateTab('workout')}
+            >
+              <View style={styles.liveDot} />
+              <Text style={styles.liveSessionText}>训练中</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
-        {/* Native iPhone Pedometer Ring Card */}
-        <StepRingCard
-          snapshot={pedometer}
-          liveBonusSteps={liveBonusSteps}
-          goal={settings.dailyStepGoal}
-          onRequestPermission={() => {
+        {/* FOCUS 1: One-Tap Bilingual Voice Logger Hero */}
+        <ScalePressable
+          scaleTo={0.97}
+          onPress={() => {
             hapticTap(settings.hapticsEnabled);
-            loadSteps(true);
+            onOpenVoice();
           }}
-          onRefresh={() => {
-            hapticTap(settings.hapticsEnabled);
-            loadSteps(false);
-          }}
-        />
-
-        {/* Editorial Body Weight Card */}
-        <ScalePressable onPress={() => onNavigateTab('body')}>
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardTitleGroup}>
-                <View style={[styles.iconBadge, { backgroundColor: colors.blueSoft }]}>
-                  <Ionicons name="analytics" size={16} color={colors.blue} />
-                </View>
-                <Text style={styles.cardTitle}>体重与体态</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={17} color={colors.quaternaryLabel} />
+        >
+          <LinearGradient
+            colors={['#1E90FF', colors.blue, '#4F56E8']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.voiceHero}
+          >
+            <View style={styles.voiceOrb}>
+              <Ionicons name="mic" size={24} color={colors.blue} />
             </View>
-
-            {latestMetric ? (
-              <View style={styles.weightRow}>
-                <View style={styles.weightLeft}>
-                  <Text style={styles.weightBig}>{latestMetric.weightKg}</Text>
-                  <Text style={styles.weightUnit}>kg</Text>
-                </View>
-                <View style={styles.weightRight}>
-                  {weightDelta !== null && (
-                    <View
-                      style={[
-                        styles.deltaTag,
-                        { backgroundColor: weightDelta <= 0 ? colors.greenSoft : colors.blueSoft },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.deltaTagText,
-                          { color: weightDelta <= 0 ? colors.green : colors.blue },
-                        ]}
-                      >
-                        {weightDelta > 0 ? `↗ +${weightDelta}` : weightDelta < 0 ? `↘ ${weightDelta}` : '持平'} kg
-                      </Text>
-                    </View>
-                  )}
-                  <Text style={styles.weightMeta}>
-                    {latestMetric.dateISO}
-                    {latestMetric.bodyFatPct ? ` · 体脂 ${latestMetric.bodyFatPct}%` : ''}
-                    {latestMetric.waistCm ? ` · 腰围 ${latestMetric.waistCm}cm` : ''}
-                  </Text>
-                </View>
-              </View>
-            ) : (
-              <Text style={styles.placeholderLine}>
-                尚未记录体态指标，点击右侧悬浮麦克风一句话即可语音录入
+            <View style={{ flex: 1 }}>
+              <Text style={styles.voiceHeroTitle}>语音记录动作、重量与次数</Text>
+              <Text style={styles.voiceHeroSub}>
+                例如：「今天卧推 80kg 4组8次」· 支持中英混说
               </Text>
-            )}
-          </View>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.85)" />
+          </LinearGradient>
         </ScalePressable>
 
-        {/* Recent Workouts */}
+        {/* FOCUS 2: Instant Exercise Max Weight (PR) Lookup */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>最近训练</Text>
-            {workouts.length === 0 ? (
-              <TouchableOpacity
-                onPress={() => {
-                  hapticTap(settings.hapticsEnabled);
-                  loadDemoData();
-                }}
-              >
-                <Text style={styles.linkText}>加载演示数据</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity onPress={onOpenVoice}>
-                <Text style={styles.linkText}>语音补录</Text>
+            <View style={styles.titleGroup}>
+              <View style={styles.trophyBadge}>
+                <Ionicons name="trophy" size={16} color={colors.gold} />
+              </View>
+              <Text style={styles.cardTitle}>动作最大重量速查</Text>
+            </View>
+            {query.length > 0 && (
+              <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
+                <Text style={styles.clearSearch}>重置</Text>
               </TouchableOpacity>
             )}
           </View>
 
-          {workouts.length === 0 ? (
-            <View style={styles.emptyHistory}>
-              <View style={styles.emptyIconCircle}>
-                <Ionicons name="barbell-outline" size={26} color={colors.tertiaryLabel} />
-              </View>
-              <Text style={styles.emptyTitle}>记录你的第一次力量训练</Text>
-              <Text style={styles.emptySub}>
-                点右下角悬浮麦克风说一句「今天卧推 80 公斤 4 组 8 次」，或点右上角「加载演示数据」抢先体验全部趋势曲线。
-              </Text>
-            </View>
-          ) : (
-            workouts.slice(0, 4).map((w, idx) => (
-              <TouchableOpacity
-                key={w.id}
-                style={[styles.historyRow, idx > 0 && styles.historyRowBorder]}
-                activeOpacity={0.7}
-                onPress={() => setSelectedWorkout(w)}
-              >
+          {/* Compact Search Bar (CN + EN) */}
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={16} color={colors.tertiaryLabel} />
+            <TextInput
+              style={styles.searchInput}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="搜动作查最大重量（如 卧推 / 深蹲 / Squat / RDL）"
+              placeholderTextColor={colors.tertiaryLabel}
+              returnKeyType="search"
+            />
+          </View>
+
+          {/* Horizontal Quick Exercise Selector */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipScroll}
+          >
+            {rankedExercises.slice(0, 10).map((ex) => {
+              const selected = activeExercise?.id === ex.id;
+              return (
+                <TouchableOpacity
+                  key={ex.id}
+                  style={[styles.exChip, selected && styles.exChipActive]}
+                  onPress={() => {
+                    hapticSelection(settings.hapticsEnabled);
+                    setSelectedExId(ex.id);
+                  }}
+                >
+                  <Text style={[styles.exChipText, selected && styles.exChipTextActive]}>
+                    {ex.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Focused Selected Exercise PR Display */}
+          {activeExercise && (
+            <View style={styles.prSpotlight}>
+              <View style={styles.spotlightTop}>
                 <View style={{ flex: 1 }}>
-                  <View style={styles.historyTitleLine}>
-                    <Text style={styles.historyTitle}>{w.title}</Text>
-                    {w.prCount > 0 && (
-                      <View style={styles.prPill}>
-                        <Ionicons name="trophy" size={10} color={colors.gold} />
-                        <Text style={styles.prPillText}>{w.prCount} PR</Text>
+                  <View style={styles.exNameLine}>
+                    <Text style={styles.spotlightName}>{activeExercise.name}</Text>
+                    <View style={styles.groupTag}>
+                      <Text style={styles.groupTagText}>{activeExercise.muscleGroup}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.spotlightMeta}>
+                    {activeBest
+                      ? `历史最高纪录 · ${activeBest.achievedDateISO}`
+                      : '尚未记录该动作'}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.quickLogThisBtn}
+                  onPress={() => {
+                    hapticTap(settings.hapticsEnabled);
+                    onOpenVoice();
+                  }}
+                >
+                  <Ionicons name="mic-outline" size={14} color={colors.blue} />
+                  <Text style={styles.quickLogThisText}>语音记</Text>
+                </TouchableOpacity>
+              </View>
+
+              {activeBest ? (
+                <View style={styles.prNumbersRow}>
+                  <View style={styles.prMainFigure}>
+                    <Text style={styles.prBigNum}>
+                      {activeBest.maxWeight > 0 ? activeBest.maxWeight : activeBest.maxWeightReps}
+                    </Text>
+                    <Text style={styles.prUnit}>
+                      {activeBest.maxWeight > 0 ? 'kg' : '次 (自重)'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.prSubStats}>
+                    <View style={styles.statLine}>
+                      <Text style={styles.statKey}>最高组</Text>
+                      <Text style={styles.statVal}>{activeBest.bestSetLabel}</Text>
+                    </View>
+                    {activeBest.maxOneRM > 0 && (
+                      <View style={styles.statLine}>
+                        <Text style={styles.statKey}>估 1RM</Text>
+                        <Text style={[styles.statVal, { color: colors.gold }]}>
+                          {activeBest.maxOneRM} kg
+                        </Text>
+                      </View>
+                    )}
+                    {activeBest.lastSetLabel && (
+                      <View style={styles.statLine}>
+                        <Text style={styles.statKey}>最近</Text>
+                        <Text style={styles.statVal}>{activeBest.lastSetLabel}</Text>
                       </View>
                     )}
                   </View>
-                  <Text style={styles.historyMeta}>
-                    {formatShortDate(w.startedAt)} · {Math.max(1, Math.round(w.durationSeconds / 60))} 分钟 ·{' '}
-                    {w.totalSets} 组
-                  </Text>
                 </View>
-                <Text style={styles.historyVol}>{w.totalVolumeKg.toLocaleString()} kg</Text>
-                <Ionicons name="chevron-forward" size={15} color={colors.quaternaryLabel} />
-              </TouchableOpacity>
-            ))
+              ) : (
+                <View style={styles.noPrRow}>
+                  <Text style={styles.noPrBig}>-- kg</Text>
+                  <Text style={styles.noPrHint}>点上方语音记一笔，立刻生成 PR</Text>
+                </View>
+              )}
+            </View>
           )}
-        </View>
-      </ScrollView>
 
-      <WorkoutDetailModal
-        workout={selectedWorkout}
-        onClose={() => setSelectedWorkout(null)}
-        onDelete={deleteWorkoutSession}
-      />
+          {/* 2x2 At-a-Glance PR Bento Tiles */}
+          <View style={styles.bentoGrid}>
+            {topTiles.map((ex) => {
+              const best = getExerciseBestRecord(ex.id);
+              const isSelected = activeExercise?.id === ex.id;
+              return (
+                <TouchableOpacity
+                  key={ex.id}
+                  style={[styles.bentoTile, isSelected && styles.bentoTileActive]}
+                  activeOpacity={0.78}
+                  onPress={() => {
+                    hapticSelection(settings.hapticsEnabled);
+                    setSelectedExId(ex.id);
+                  }}
+                >
+                  <Text style={styles.bentoName} numberOfLines={1}>
+                    {ex.name}
+                  </Text>
+                  <View style={styles.bentoValLine}>
+                    <Text style={styles.bentoVal}>
+                      {best
+                        ? best.maxWeight > 0
+                          ? `${best.maxWeight}`
+                          : `${best.maxWeightReps}`
+                        : '--'}
+                    </Text>
+                    <Text style={styles.bentoUnit}>
+                      {best && best.maxWeight === 0 ? '次' : 'kg'}
+                    </Text>
+                  </View>
+                  <Text style={styles.bentoSub} numberOfLines={1}>
+                    {best ? best.bestSetLabel : '暂无纪录'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* FOCUS 3: Apple Health VO2max Data & Trend */}
+        <VO2MaxCard />
+      </ScrollView>
     </View>
   );
 };
@@ -446,89 +354,107 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   header: {
-    marginBottom: 4,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
     paddingHorizontal: 2,
+    marginBottom: 2,
   },
-  dateSubtitle: {
+  dateKicker: {
     fontSize: 13,
     fontWeight: '600',
     color: colors.secondaryLabel,
     letterSpacing: 0.2,
-    marginBottom: 2,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   largeTitle: {
     fontSize: 34,
     fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.9,
+    letterSpacing: -1,
   },
-  startGlassPill: {
-    borderWidth: 1,
-    borderColor: 'rgba(0, 122, 255, 0.16)',
+  demoLinkPill: {
+    backgroundColor: colors.blueSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
   },
-  startGlassInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  startGlassText: {
-    color: colors.blue,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  activeGlass: {
-    borderWidth: 1,
-    borderColor: 'rgba(0, 122, 255, 0.2)',
-  },
-  activeInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 15,
-  },
-  activePulse: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.blue,
-  },
-  activeTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.label,
-  },
-  activeSub: {
+  demoLinkText: {
     fontSize: 12,
-    color: colors.secondaryLabel,
-    marginTop: 2,
+    fontWeight: '700',
+    color: colors.blue,
+  },
+  liveSessionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.greenSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+  },
+  liveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.green,
+  },
+  liveSessionText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.green,
+  },
+  voiceHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+    borderRadius: radii.lg,
+    paddingHorizontal: 18,
+    paddingVertical: 18,
+    shadowColor: colors.blue,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.24,
+    shadowRadius: 20,
+    elevation: 6,
+  },
+  voiceOrb: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceHeroTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  voiceHeroSub: {
+    color: 'rgba(255,255,255,0.88)',
+    fontSize: 12,
+    marginTop: 3,
   },
   card: {
     ...ceramicCard,
     padding: 20,
+    gap: 12,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
   },
-  cardTitleGroup: {
+  titleGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  iconBadge: {
+  trophyBadge: {
     width: 34,
     height: 34,
     borderRadius: 12,
+    backgroundColor: colors.goldSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -538,227 +464,202 @@ const styles = StyleSheet.create({
     color: colors.label,
     letterSpacing: -0.2,
   },
-  cardSub: {
-    fontSize: 12,
-    color: colors.tertiaryLabel,
-    marginTop: 1,
-  },
-  linkText: {
-    fontSize: 14,
+  clearSearch: {
+    fontSize: 13,
     fontWeight: '600',
     color: colors.blue,
   },
-  rhythmRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
-    marginBottom: 16,
-  },
-  dayPill: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 16,
-    backgroundColor: colors.surfaceSecondary,
-    gap: 6,
-  },
-  dayPillTrained: {
-    backgroundColor: colors.greenSoft,
-  },
-  dayPillToday: {
-    backgroundColor: colors.blueSoft,
-  },
-  dayWeekday: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.tertiaryLabel,
-  },
-  dayDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayDotTrained: {
-    backgroundColor: colors.green,
-  },
-  dayDotToday: {
-    borderWidth: 1.5,
-    borderColor: colors.blue,
-    backgroundColor: '#FFFFFF',
-  },
-  dayNumText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.secondaryLabel,
-    fontVariant: ['tabular-nums'],
-  },
-  metricsRow: {
+  searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     backgroundColor: colors.surfaceSecondary,
     borderRadius: radii.md,
-    paddingVertical: 14,
-    marginBottom: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  metricItem: {
+  searchInput: {
     flex: 1,
+    fontSize: 14,
+    color: colors.label,
+  },
+  chipScroll: {
+    gap: 7,
+  },
+  exChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  exChipActive: {
+    backgroundColor: colors.label,
+  },
+  exChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.secondaryLabel,
+  },
+  exChipTextActive: {
+    color: '#FFFFFF',
+  },
+  prSpotlight: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radii.md,
+    padding: 16,
+    gap: 12,
+  },
+  spotlightTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  exNameLine: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
   },
-  metricDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 28,
-    backgroundColor: colors.separator,
+  spotlightName: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.label,
+    letterSpacing: -0.3,
   },
-  metricVal: {
-    fontSize: 24,
+  groupTag: {
+    backgroundColor: colors.blueSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  groupTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.blue,
+  },
+  spotlightMeta: {
+    fontSize: 12,
+    color: colors.tertiaryLabel,
+    marginTop: 2,
+  },
+  quickLogThisBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.ceramicBorder,
+  },
+  quickLogThisText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.blue,
+  },
+  prNumbersRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  prMainFigure: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  prBigNum: {
+    fontSize: 42,
+    fontWeight: '800',
+    color: colors.label,
+    letterSpacing: -1.4,
+    fontVariant: ['tabular-nums'],
+  },
+  prUnit: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.secondaryLabel,
+  },
+  prSubStats: {
+    alignItems: 'flex-end',
+    gap: 3,
+  },
+  statLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  statKey: {
+    fontSize: 11,
+    color: colors.tertiaryLabel,
+    fontWeight: '600',
+  },
+  statVal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.label,
+    fontVariant: ['tabular-nums'],
+  },
+  noPrRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  noPrBig: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: colors.quaternaryLabel,
+  },
+  noPrHint: {
+    fontSize: 12,
+    color: colors.tertiaryLabel,
+  },
+  bentoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  bentoTile: {
+    width: '48.6%',
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radii.md,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  bentoTileActive: {
+    backgroundColor: colors.surface,
+    borderColor: 'rgba(0, 122, 255, 0.35)',
+  },
+  bentoName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.secondaryLabel,
+  },
+  bentoValLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 3,
+    marginTop: 4,
+  },
+  bentoVal: {
+    fontSize: 22,
     fontWeight: '800',
     color: colors.label,
     fontVariant: ['tabular-nums'],
     letterSpacing: -0.6,
   },
-  metricLabel: {
+  bentoUnit: {
     fontSize: 11,
     fontWeight: '600',
     color: colors.tertiaryLabel,
-    marginTop: 3,
   },
-  tplRow: {
-    gap: 8,
-  },
-  tplChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: colors.surfaceSecondary,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: radii.pill,
-  },
-  tplDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  tplName: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.label,
-  },
-  weightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  weightLeft: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  weightBig: {
-    fontSize: 38,
-    fontWeight: '800',
-    color: colors.label,
-    letterSpacing: -1.2,
-    fontVariant: ['tabular-nums'],
-  },
-  weightUnit: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.tertiaryLabel,
-  },
-  weightRight: {
-    alignItems: 'flex-end',
-    gap: 5,
-  },
-  deltaTag: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-  },
-  deltaTagText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  weightMeta: {
-    fontSize: 12,
-    color: colors.tertiaryLabel,
-    fontVariant: ['tabular-nums'],
-  },
-  placeholderLine: {
-    fontSize: 13,
-    color: colors.tertiaryLabel,
-    lineHeight: 20,
-  },
-  emptyHistory: {
-    alignItems: 'center',
-    paddingVertical: 14,
-    gap: 8,
-  },
-  emptyIconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.label,
-  },
-  emptySub: {
-    fontSize: 13,
-    color: colors.tertiaryLabel,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 13,
-  },
-  historyRowBorder: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator,
-  },
-  historyTitleLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  historyTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.label,
-  },
-  prPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: colors.goldSoft,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  prPillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.gold,
-  },
-  historyMeta: {
-    fontSize: 12,
+  bentoSub: {
+    fontSize: 11,
     color: colors.tertiaryLabel,
     marginTop: 2,
-  },
-  historyVol: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.secondaryLabel,
-    fontVariant: ['tabular-nums'],
   },
 });
