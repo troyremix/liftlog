@@ -18,8 +18,10 @@ import {
 } from '../services/nativeServices';
 import { StepRingCard } from '../components/StepRingCard';
 import { WorkoutDetailModal } from '../components/WorkoutDetailModal';
+import { LiquidGlassView } from '../components/LiquidGlassSurface';
+import { ScalePressable } from '../components/ScalePressable';
 import { TabKey, WorkoutSession } from '../types/models';
-import { cardShadow, colors, radii } from '../theme/appleTheme';
+import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 interface OverviewScreenProps {
   onNavigateTab: (tab: TabKey) => void;
@@ -27,10 +29,15 @@ interface OverviewScreenProps {
 }
 
 const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const MON_TO_SUN = ['一', '二', '三', '四', '五', '六', '日'];
 
 function formatShortDate(iso: string): string {
   const d = new Date(iso);
   return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+function toLocalISODate(d: Date): string {
+  return `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, '0')}-${`${d.getDate()}`.padStart(2, '0')}`;
 }
 
 export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, onOpenVoice }) => {
@@ -83,16 +90,36 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
     return `${now.getMonth() + 1}月${now.getDate()}日 · ${WEEKDAY_CN[now.getDay()]}`;
   }, []);
 
-  const weekStats = useMemo(() => {
+  // Build Mon-Sun weekly training rhythm strip
+  const weekRhythm = useMemo(() => {
+    const now = new Date();
+    const todayISO = toLocalISODate(now);
+    const dayOfWeek = now.getDay(); // 0=Sun..6=Sat
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset);
+
+    const trainedSet = new Set(workouts.map((w) => toLocalISODate(new Date(w.startedAt))));
+
+    const days = MON_TO_SUN.map((label, idx) => {
+      const dt = new Date(monday);
+      dt.setDate(monday.getDate() + idx);
+      const iso = toLocalISODate(dt);
+      return {
+        label,
+        dayNum: dt.getDate(),
+        iso,
+        isToday: iso === todayISO,
+        trained: trainedSet.has(iso),
+      };
+    });
+
+    const trainedCountThisWeek = days.filter((d) => d.trained).length;
     const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
     const recent = workouts.filter((w) => new Date(w.startedAt).getTime() >= cutoff);
     const volume = recent.reduce((acc, w) => acc + w.totalVolumeKg, 0);
     const totalPRs = workouts.reduce((acc, w) => acc + w.prCount, 0);
-    return {
-      count: recent.length,
-      volume,
-      totalPRs,
-    };
+
+    return { days, trainedCountThisWeek, recentCount: recent.length, volume, totalPRs };
   }, [workouts]);
 
   const latestMetric = bodyMetrics.length > 0 ? bodyMetrics[bodyMetrics.length - 1] : null;
@@ -109,54 +136,166 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />}
       >
-        {/* Apple Health Style Large Header */}
+        {/* Editorial Apple Header */}
         <View style={styles.header}>
           <Text style={styles.dateSubtitle}>{todayLabel}</Text>
           <View style={styles.titleRow}>
             <Text style={styles.largeTitle}>今日概览</Text>
-            <View style={styles.headerActionGroup}>
-              <TouchableOpacity
-                style={styles.voicePillBtn}
-                onPress={() => {
-                  hapticTap(settings.hapticsEnabled);
-                  onOpenVoice();
-                }}
+            <ScalePressable
+              scaleTo={0.95}
+              onPress={() => {
+                hapticTap(settings.hapticsEnabled);
+                if (!activeWorkout) startEmptyWorkout();
+                onNavigateTab('workout');
+              }}
+            >
+              <LiquidGlassView
+                borderRadius={radii.pill}
+                glassEffectStyle="regular"
+                tintColor="rgba(0, 122, 255, 0.12)"
+                isInteractive
+                elevated={false}
+                style={styles.startGlassPill}
               >
-                <Ionicons name="mic" size={16} color={colors.blue} />
-                <Text style={styles.voicePillText}>语音记</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.quickPlusBtn}
-                onPress={() => {
-                  hapticTap(settings.hapticsEnabled);
-                  if (!activeWorkout) startEmptyWorkout();
-                  onNavigateTab('workout');
-                }}
-              >
-                <Ionicons name={activeWorkout ? 'barbell' : 'add'} size={18} color="#FFFFFF" />
-                <Text style={styles.quickPlusText}>{activeWorkout ? '继续训练' : '开练'}</Text>
-              </TouchableOpacity>
-            </View>
+                <View style={styles.startGlassInner}>
+                  <Ionicons name={activeWorkout ? 'barbell' : 'add'} size={17} color={colors.blue} />
+                  <Text style={styles.startGlassText}>{activeWorkout ? '继续训练' : '开练'}</Text>
+                </View>
+              </LiquidGlassView>
+            </ScalePressable>
           </View>
         </View>
 
-        {/* Active Workout Resume Banner */}
+        {/* Active Workout Resume Glass Card */}
         {activeWorkout && (
-          <TouchableOpacity
-            style={styles.activeBanner}
-            activeOpacity={0.85}
-            onPress={() => onNavigateTab('workout')}
-          >
-            <View style={styles.activePulse} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.activeTitle}>训练进行中 · {activeWorkout.title}</Text>
-              <Text style={styles.activeSub}>
-                已添加 {activeWorkout.exercises.length} 个动作 · 点击回到训练面板
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.blue} />
-          </TouchableOpacity>
+          <ScalePressable onPress={() => onNavigateTab('workout')}>
+            <LiquidGlassView
+              borderRadius={radii.lg}
+              glassEffectStyle="regular"
+              tintColor="rgba(0, 122, 255, 0.10)"
+              isInteractive
+              elevated={false}
+              style={styles.activeGlass}
+            >
+              <View style={styles.activeInner}>
+                <View style={styles.activePulse} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.activeTitle}>训练进行中 · {activeWorkout.title}</Text>
+                  <Text style={styles.activeSub}>
+                    已添加 {activeWorkout.exercises.length} 个动作 · 轻点回到训练面板
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.blue} />
+              </View>
+            </LiquidGlassView>
+          </ScalePressable>
         )}
+
+        {/* Weekly Rhythm Strip + Strength Hero Card */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardTitleGroup}>
+              <View style={[styles.iconBadge, { backgroundColor: colors.blueSoft }]}>
+                <Ionicons name="barbell" size={16} color={colors.blue} />
+              </View>
+              <View>
+                <Text style={styles.cardTitle}>本周训练节律</Text>
+                <Text style={styles.cardSub}>已自律打卡 {weekRhythm.trainedCountThisWeek} 天</Text>
+              </View>
+            </View>
+            <TouchableOpacity onPress={() => onNavigateTab('workout')} hitSlop={8}>
+              <Text style={styles.linkText}>全部</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* 7-Day Mon-Sun Capsules */}
+          <View style={styles.rhythmRow}>
+            {weekRhythm.days.map((d) => (
+              <View
+                key={d.iso}
+                style={[
+                  styles.dayPill,
+                  d.trained && styles.dayPillTrained,
+                  d.isToday && !d.trained && styles.dayPillToday,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.dayWeekday,
+                    d.trained && { color: colors.green },
+                    d.isToday && !d.trained && { color: colors.blue },
+                  ]}
+                >
+                  {d.label}
+                </Text>
+                <View
+                  style={[
+                    styles.dayDot,
+                    d.trained && styles.dayDotTrained,
+                    d.isToday && !d.trained && styles.dayDotToday,
+                  ]}
+                >
+                  {d.trained ? (
+                    <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+                  ) : (
+                    <Text
+                      style={[
+                        styles.dayNumText,
+                        d.isToday && { color: colors.blue, fontWeight: '700' },
+                      ]}
+                    >
+                      {d.dayNum}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {/* 3-Column Editorial Metrics */}
+          <View style={styles.metricsRow}>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricVal}>{weekRhythm.recentCount}</Text>
+              <Text style={styles.metricLabel}>近 7 天训练</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={styles.metricVal}>
+                {weekRhythm.volume >= 1000
+                  ? `${(weekRhythm.volume / 1000).toFixed(1)}t`
+                  : `${weekRhythm.volume}`}
+              </Text>
+              <Text style={styles.metricLabel}>近 7 天容量</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={[styles.metricVal, weekRhythm.totalPRs > 0 && { color: colors.gold }]}>
+                {weekRhythm.totalPRs}
+              </Text>
+              <Text style={styles.metricLabel}>累计新 PR</Text>
+            </View>
+          </View>
+
+          {/* Quick Split Launch Chips */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tplRow}>
+            {WORKOUT_TEMPLATES.map((tpl) => (
+              <ScalePressable
+                key={tpl.id}
+                scaleTo={0.95}
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  startTemplateWorkout(tpl);
+                  onNavigateTab('workout');
+                }}
+              >
+                <View style={styles.tplChip}>
+                  <View style={[styles.tplDot, { backgroundColor: tpl.accentColor }]} />
+                  <Text style={styles.tplName}>{tpl.name}</Text>
+                </View>
+              </ScalePressable>
+            ))}
+          </ScrollView>
+        </View>
 
         {/* Native iPhone Pedometer Ring Card */}
         <StepRingCard
@@ -173,120 +312,63 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
           }}
         />
 
-        {/* Weekly Training Metrics */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={styles.cardTitleGroup}>
-              <View style={[styles.iconBadge, { backgroundColor: colors.blueSoft }]}>
-                <Ionicons name="barbell" size={16} color={colors.blue} />
+        {/* Editorial Body Weight Card */}
+        <ScalePressable onPress={() => onNavigateTab('body')}>
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={styles.cardTitleGroup}>
+                <View style={[styles.iconBadge, { backgroundColor: colors.blueSoft }]}>
+                  <Ionicons name="analytics" size={16} color={colors.blue} />
+                </View>
+                <Text style={styles.cardTitle}>体重与体态</Text>
               </View>
-              <Text style={styles.cardTitle}>近 7 天力量训练</Text>
+              <Ionicons name="chevron-forward" size={17} color={colors.quaternaryLabel} />
             </View>
-            <TouchableOpacity onPress={() => onNavigateTab('workout')}>
-              <Text style={styles.linkText}>全部</Text>
-            </TouchableOpacity>
-          </View>
 
-          <View style={styles.metricsRow}>
-            <View style={styles.metricItem}>
-              <Text style={styles.metricVal}>{weekStats.count}</Text>
-              <Text style={styles.metricLabel}>训练次数</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={styles.metricVal}>
-                {weekStats.volume >= 1000
-                  ? `${(weekStats.volume / 1000).toFixed(1)}t`
-                  : `${weekStats.volume}`}
-              </Text>
-              <Text style={styles.metricLabel}>本周容量</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={[styles.metricVal, weekStats.totalPRs > 0 && { color: colors.gold }]}>
-                {weekStats.totalPRs}
-              </Text>
-              <Text style={styles.metricLabel}>累计 PR</Text>
-            </View>
-          </View>
-
-          <Text style={styles.subSectionTitle}>一键开始分化训练</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tplRow}>
-            {WORKOUT_TEMPLATES.map((tpl) => (
-              <TouchableOpacity
-                key={tpl.id}
-                style={styles.tplChip}
-                activeOpacity={0.8}
-                onPress={() => {
-                  hapticTap(settings.hapticsEnabled);
-                  startTemplateWorkout(tpl);
-                  onNavigateTab('workout');
-                }}
-              >
-                <View style={[styles.tplDot, { backgroundColor: tpl.accentColor }]} />
-                <Text style={styles.tplName}>{tpl.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Body Weight Mini Card */}
-        <TouchableOpacity
-          style={styles.card}
-          activeOpacity={0.85}
-          onPress={() => onNavigateTab('body')}
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.cardTitleGroup}>
-              <View style={[styles.iconBadge, { backgroundColor: colors.indigoSoft }]}>
-                <Ionicons name="analytics" size={16} color={colors.indigo} />
-              </View>
-              <Text style={styles.cardTitle}>体重与体态</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.tertiaryLabel} />
-          </View>
-
-          {latestMetric ? (
-            <View style={styles.weightRow}>
-              <View style={styles.weightLeft}>
-                <Text style={styles.weightBig}>{latestMetric.weightKg}</Text>
-                <Text style={styles.weightUnit}>kg</Text>
-              </View>
-              <View style={styles.weightRight}>
-                {weightDelta !== null && (
-                  <View
-                    style={[
-                      styles.deltaTag,
-                      { backgroundColor: weightDelta <= 0 ? colors.greenSoft : colors.orangeSoft },
-                    ]}
-                  >
-                    <Text
+            {latestMetric ? (
+              <View style={styles.weightRow}>
+                <View style={styles.weightLeft}>
+                  <Text style={styles.weightBig}>{latestMetric.weightKg}</Text>
+                  <Text style={styles.weightUnit}>kg</Text>
+                </View>
+                <View style={styles.weightRight}>
+                  {weightDelta !== null && (
+                    <View
                       style={[
-                        styles.deltaTagText,
-                        { color: weightDelta <= 0 ? colors.green : colors.orange },
+                        styles.deltaTag,
+                        { backgroundColor: weightDelta <= 0 ? colors.greenSoft : colors.blueSoft },
                       ]}
                     >
-                      较上次 {weightDelta > 0 ? `+${weightDelta}` : weightDelta} kg
-                    </Text>
-                  </View>
-                )}
-                <Text style={styles.weightMeta}>
-                  {latestMetric.dateISO}
-                  {latestMetric.bodyFatPct ? ` · 体脂 ${latestMetric.bodyFatPct}%` : ''}
-                  {latestMetric.waistCm ? ` · 腰围 ${latestMetric.waistCm}cm` : ''}
-                </Text>
+                      <Text
+                        style={[
+                          styles.deltaTagText,
+                          { color: weightDelta <= 0 ? colors.green : colors.blue },
+                        ]}
+                      >
+                        {weightDelta > 0 ? `↗ +${weightDelta}` : weightDelta < 0 ? `↘ ${weightDelta}` : '持平'} kg
+                      </Text>
+                    </View>
+                  )}
+                  <Text style={styles.weightMeta}>
+                    {latestMetric.dateISO}
+                    {latestMetric.bodyFatPct ? ` · 体脂 ${latestMetric.bodyFatPct}%` : ''}
+                    {latestMetric.waistCm ? ` · 腰围 ${latestMetric.waistCm}cm` : ''}
+                  </Text>
+                </View>
               </View>
-            </View>
-          ) : (
-            <Text style={styles.placeholderLine}>尚未记录体重数据，点击前往记录第一条体态指标</Text>
-          )}
-        </TouchableOpacity>
+            ) : (
+              <Text style={styles.placeholderLine}>
+                尚未记录体态指标，点击右侧悬浮麦克风一句话即可语音录入
+              </Text>
+            )}
+          </View>
+        </ScalePressable>
 
         {/* Recent Workouts */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>最近训练记录</Text>
-            {workouts.length === 0 && (
+            <Text style={styles.cardTitle}>最近训练</Text>
+            {workouts.length === 0 ? (
               <TouchableOpacity
                 onPress={() => {
                   hapticTap(settings.hapticsEnabled);
@@ -295,15 +377,21 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
               >
                 <Text style={styles.linkText}>加载演示数据</Text>
               </TouchableOpacity>
+            ) : (
+              <TouchableOpacity onPress={onOpenVoice}>
+                <Text style={styles.linkText}>语音补录</Text>
+              </TouchableOpacity>
             )}
           </View>
 
           {workouts.length === 0 ? (
             <View style={styles.emptyHistory}>
-              <Ionicons name="barbell-outline" size={30} color={colors.quaternaryLabel} />
-              <Text style={styles.emptyTitle}>还没有训练记录</Text>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons name="barbell-outline" size={26} color={colors.tertiaryLabel} />
+              </View>
+              <Text style={styles.emptyTitle}>记录你的第一次力量训练</Text>
               <Text style={styles.emptySub}>
-                点击上方「开练」开始记录，或点击「加载演示数据」抢先预览完整数据曲线。
+                点右下角悬浮麦克风说一句「今天卧推 80 公斤 4 组 8 次」，或点右上角「加载演示数据」抢先体验全部趋势曲线。
               </Text>
             </View>
           ) : (
@@ -311,6 +399,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
               <TouchableOpacity
                 key={w.id}
                 style={[styles.historyRow, idx > 0 && styles.historyRowBorder]}
+                activeOpacity={0.7}
                 onPress={() => setSelectedWorkout(w)}
               >
                 <View style={{ flex: 1 }}>
@@ -329,7 +418,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
                   </Text>
                 </View>
                 <Text style={styles.historyVol}>{w.totalVolumeKg.toLocaleString()} kg</Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.quaternaryLabel} />
+                <Ionicons name="chevron-forward" size={15} color={colors.quaternaryLabel} />
               </TouchableOpacity>
             ))
           )}
@@ -348,21 +437,23 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: 'transparent',
   },
   content: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 130,
+    paddingTop: 10,
+    paddingBottom: 148,
     gap: 14,
   },
   header: {
     marginBottom: 4,
+    paddingHorizontal: 2,
   },
   dateSubtitle: {
     fontSize: 13,
     fontWeight: '600',
     color: colors.secondaryLabel,
+    letterSpacing: 0.2,
     marginBottom: 2,
   },
   titleRow: {
@@ -371,54 +462,37 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   largeTitle: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.6,
+    letterSpacing: -0.9,
   },
-  headerActionGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  startGlassPill: {
+    borderWidth: 1,
+    borderColor: 'rgba(0, 122, 255, 0.16)',
   },
-  voicePillBtn: {
+  startGlassInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.blueSoft,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
-  voicePillText: {
+  startGlassText: {
     color: colors.blue,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
-  quickPlusBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.blue,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
+  activeGlass: {
+    borderWidth: 1,
+    borderColor: 'rgba(0, 122, 255, 0.2)',
   },
-  quickPlusText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  activeBanner: {
+  activeInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: colors.blueSoft,
-    borderRadius: radii.lg,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(0,122,255,0.2)',
+    paddingHorizontal: 18,
+    paddingVertical: 15,
   },
   activePulse: {
     width: 10,
@@ -428,7 +502,7 @@ const styles = StyleSheet.create({
   },
   activeTitle: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.label,
   },
   activeSub: {
@@ -437,16 +511,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 18,
-    ...cardShadow,
+    ...ceramicCard,
+    padding: 20,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   cardTitleGroup: {
     flexDirection: 'row',
@@ -454,21 +526,74 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   iconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.label,
+    letterSpacing: -0.2,
+  },
+  cardSub: {
+    fontSize: 12,
+    color: colors.tertiaryLabel,
+    marginTop: 1,
   },
   linkText: {
     fontSize: 14,
     fontWeight: '600',
     color: colors.blue,
+  },
+  rhythmRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginBottom: 16,
+  },
+  dayPill: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: colors.surfaceSecondary,
+    gap: 6,
+  },
+  dayPillTrained: {
+    backgroundColor: colors.greenSoft,
+  },
+  dayPillToday: {
+    backgroundColor: colors.blueSoft,
+  },
+  dayWeekday: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.tertiaryLabel,
+  },
+  dayDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayDotTrained: {
+    backgroundColor: colors.green,
+  },
+  dayDotToday: {
+    borderWidth: 1.5,
+    borderColor: colors.blue,
+    backgroundColor: '#FFFFFF',
+  },
+  dayNumText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.secondaryLabel,
+    fontVariant: ['tabular-nums'],
   },
   metricsRow: {
     flexDirection: 'row',
@@ -476,6 +601,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceSecondary,
     borderRadius: radii.md,
     paddingVertical: 14,
+    marginBottom: 14,
   },
   metricItem: {
     flex: 1,
@@ -487,21 +613,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.separator,
   },
   metricVal: {
-    fontSize: 22,
-    fontWeight: '700',
+    fontSize: 24,
+    fontWeight: '800',
     color: colors.label,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.6,
   },
   metricLabel: {
-    fontSize: 12,
-    color: colors.tertiaryLabel,
-    marginTop: 2,
-  },
-  subSectionTitle: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: colors.tertiaryLabel,
-    marginTop: 14,
-    marginBottom: 8,
+    marginTop: 3,
   },
   tplRow: {
     gap: 8,
@@ -509,17 +631,15 @@ const styles = StyleSheet.create({
   tplChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     backgroundColor: colors.surfaceSecondary,
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 9,
     borderRadius: radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.separator,
   },
   tplDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
   },
   tplName: {
@@ -538,59 +658,69 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   weightBig: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 38,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.8,
+    letterSpacing: -1.2,
+    fontVariant: ['tabular-nums'],
   },
   weightUnit: {
     fontSize: 14,
     fontWeight: '600',
-    color: colors.secondaryLabel,
+    color: colors.tertiaryLabel,
   },
   weightRight: {
     alignItems: 'flex-end',
     gap: 5,
   },
   deltaTag: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: radii.pill,
   },
   deltaTagText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   weightMeta: {
     fontSize: 12,
     color: colors.tertiaryLabel,
+    fontVariant: ['tabular-nums'],
   },
   placeholderLine: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.tertiaryLabel,
+    lineHeight: 20,
   },
   emptyHistory: {
     alignItems: 'center',
-    paddingVertical: 18,
-    gap: 6,
+    paddingVertical: 14,
+    gap: 8,
+  },
+  emptyIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyTitle: {
     fontSize: 15,
-    fontWeight: '600',
-    color: colors.secondaryLabel,
-    marginTop: 4,
+    fontWeight: '700',
+    color: colors.label,
   },
   emptySub: {
     fontSize: 13,
     color: colors.tertiaryLabel,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 20,
   },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 12,
+    paddingVertical: 13,
   },
   historyRowBorder: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -609,9 +739,9 @@ const styles = StyleSheet.create({
   prPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
     backgroundColor: colors.goldSoft,
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radii.pill,
   },
@@ -627,7 +757,8 @@ const styles = StyleSheet.create({
   },
   historyVol: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.secondaryLabel,
+    fontVariant: ['tabular-nums'],
   },
 });

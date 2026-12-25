@@ -23,7 +23,9 @@ import {
   pickPhotoFromLibrary,
 } from '../services/nativeServices';
 import { PhotoTag, ProgressPhoto } from '../types/models';
-import { cardShadow, colors, radii } from '../theme/appleTheme';
+import { LiquidGlassView } from '../components/LiquidGlassSurface';
+import { ScalePressable } from '../components/ScalePressable';
+import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 const PHOTO_TAGS: PhotoTag[] = ['正面', '侧面', '背面', '状态'];
 
@@ -177,23 +179,34 @@ export const ProgressVaultScreen: React.FC = () => {
     setPreviewPhoto(photo);
   };
 
-  // --- LOCKED BIOMETRIC PRIVACY VIEW ---
+  // --- LOCKED BIOMETRIC PRIVACY VIEW (Liquid Glass Shield) ---
   if (settings.vaultLocked && !unlocked) {
     return (
       <View style={styles.lockedRoot}>
-        <View style={styles.lockCard}>
-          <View style={styles.lockIconCircle}>
-            <Ionicons name="lock-closed" size={34} color={colors.blue} />
+        <LiquidGlassView
+          borderRadius={30}
+          glassEffectStyle="regular"
+          tintColor="rgba(255, 255, 255, 0.72)"
+          style={styles.lockGlass}
+        >
+          <View style={styles.lockCard}>
+            <View style={styles.lockIconHalo}>
+              <View style={styles.lockIconCircle}>
+                <Ionicons name="lock-closed" size={30} color={colors.blue} />
+              </View>
+            </View>
+            <Text style={styles.lockTitle}>私密身材相册</Text>
+            <Text style={styles.lockDesc}>
+              已在本机沙盒安全存放 {photos.length} 张打卡照。所有照片永不上传云端，离开应用自动上锁。
+            </Text>
+            <ScalePressable scaleTo={0.95} onPress={handleUnlock}>
+              <View style={styles.unlockBtn}>
+                <Ionicons name="scan-outline" size={20} color="#FFFFFF" />
+                <Text style={styles.unlockBtnText}>使用 {bioInfo.label} 解锁</Text>
+              </View>
+            </ScalePressable>
           </View>
-          <Text style={styles.lockTitle}>私密身材相册已锁定</Text>
-          <Text style={styles.lockDesc}>
-            已安全存放 {photos.length} 张本机打卡照。所有照片仅保存在你的 iPhone 本地沙盒中，离开应用后自动重新上锁。
-          </Text>
-          <TouchableOpacity style={styles.unlockBtn} activeOpacity={0.85} onPress={handleUnlock}>
-            <Ionicons name="scan-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.unlockBtnText}>使用 {bioInfo.label} 解锁</Text>
-          </TouchableOpacity>
-        </View>
+        </LiquidGlassView>
       </View>
     );
   }
@@ -515,35 +528,49 @@ export const ProgressVaultScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: 'transparent',
   },
   lockedRoot: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     paddingHorizontal: 22,
-    paddingBottom: 90,
+    paddingBottom: 110,
+  },
+  lockGlass: {
+    width: '100%',
   },
   lockCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    padding: 28,
+    padding: 30,
     alignItems: 'center',
-    ...cardShadow,
   },
-  lockIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.blueSoft,
+  lockIconHalo: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    backgroundColor: 'rgba(0, 122, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
+  },
+  lockIconCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.blue,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 4,
   },
   lockTitle: {
-    fontSize: 21,
-    fontWeight: '700',
+    fontSize: 22,
+    fontWeight: '800',
     color: colors.label,
+    letterSpacing: -0.4,
   },
   lockDesc: {
     fontSize: 14,
@@ -551,26 +578,31 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 21,
     marginTop: 8,
-    marginBottom: 22,
+    marginBottom: 24,
   },
   unlockBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: colors.blue,
-    paddingHorizontal: 22,
-    paddingVertical: 13,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
     borderRadius: radii.pill,
+    shadowColor: colors.blue,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 5,
   },
   unlockBtnText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   content: {
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 130,
+    paddingTop: 12,
+    paddingBottom: 148,
     gap: 14,
   },
   headerRow: {
@@ -579,10 +611,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   largeTitle: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.6,
+    letterSpacing: -0.9,
   },
   headerActions: {
     flexDirection: 'row',
@@ -594,8 +626,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     backgroundColor: colors.blueSoft,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: radii.pill,
   },
   headerPillActive: {
@@ -603,17 +635,16 @@ const styles = StyleSheet.create({
   },
   headerPillText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.blue,
   },
   lockNowBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surface,
+    width: 36,
+    height: 36,
+    ...ceramicCard,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    ...cardShadow,
   },
   captureRow: {
     flexDirection: 'row',
@@ -626,13 +657,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: colors.blue,
-    paddingVertical: 13,
+    paddingVertical: 14,
     borderRadius: radii.md,
+    shadowColor: colors.blue,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 4,
   },
   captureBtnPrimaryText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   captureBtnSecondary: {
     flex: 1,
@@ -640,15 +676,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: colors.surface,
-    paddingVertical: 13,
+    ...ceramicCard,
     borderRadius: radii.md,
-    ...cardShadow,
+    paddingVertical: 14,
   },
   captureBtnSecondaryText: {
     color: colors.blue,
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   compareBanner: {
     flexDirection: 'row',
@@ -663,7 +698,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: colors.blue,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   filterRow: {
     gap: 8,
@@ -673,8 +708,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: radii.pill,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.separator,
+    borderWidth: 1,
+    borderColor: colors.ceramicBorder,
   },
   filterChipActive: {
     backgroundColor: colors.label,
@@ -689,16 +724,14 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   emptyCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 30,
+    ...ceramicCard,
+    padding: 32,
     alignItems: 'center',
     gap: 8,
-    ...cardShadow,
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.label,
   },
   emptySub: {
@@ -714,10 +747,8 @@ const styles = StyleSheet.create({
   },
   photoTile: {
     width: '48.3%',
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    ...ceramicCard,
     overflow: 'hidden',
-    ...cardShadow,
   },
   photoTileSelected: {
     borderWidth: 2.5,

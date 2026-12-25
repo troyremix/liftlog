@@ -11,14 +11,17 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store/AppContext';
 import { MUSCLE_GROUPS, WORKOUT_TEMPLATES } from '../data/defaultExercises';
 import { AppleLineChart, ChartPoint } from '../components/AppleLineChart';
 import { WorkoutDetailModal } from '../components/WorkoutDetailModal';
+import { LiquidGlassView } from '../components/LiquidGlassSurface';
+import { ScalePressable } from '../components/ScalePressable';
 import { hapticTap } from '../services/nativeServices';
 import { MuscleGroup, WorkoutSession } from '../types/models';
-import { cardShadow, colors, radii } from '../theme/appleTheme';
+import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 const REST_PRESETS = [60, 90, 120, 150, 180];
 
@@ -180,26 +183,30 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
         style={styles.root}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Sticky Apple Session Header */}
-        <View style={styles.sessionTopBar}>
-          <TouchableOpacity onPress={handleDiscard} style={styles.discardBtn}>
-            <Text style={styles.discardBtnText}>放弃</Text>
-          </TouchableOpacity>
-          <View style={styles.sessionTimerCenter}>
-            <Text style={styles.sessionTimerText}>{formatElapsed(elapsedSec)}</Text>
-            <Text style={styles.sessionTimerSub}>
-              {activeStats.doneSets} 组 · {activeStats.volume.toLocaleString()} kg
-            </Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => {
-              hapticTap(settings.hapticsEnabled);
-              setFinishModalVisible(true);
-            }}
-            style={styles.finishBtn}
-          >
-            <Text style={styles.finishBtnText}>完成</Text>
-          </TouchableOpacity>
+        {/* Floating Translucent Liquid Glass Session Top Bar */}
+        <View style={styles.sessionTopWrap}>
+          <LiquidGlassView borderRadius={radii.pill} glassEffectStyle="regular" elevated={false}>
+            <View style={styles.sessionTopBar}>
+              <TouchableOpacity onPress={handleDiscard} style={styles.discardBtn}>
+                <Text style={styles.discardBtnText}>放弃</Text>
+              </TouchableOpacity>
+              <View style={styles.sessionTimerCenter}>
+                <Text style={styles.sessionTimerText}>{formatElapsed(elapsedSec)}</Text>
+                <Text style={styles.sessionTimerSub}>
+                  {activeStats.doneSets} 组 · {activeStats.volume.toLocaleString()} kg
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  setFinishModalVisible(true);
+                }}
+                style={styles.finishBtn}
+              >
+                <Text style={styles.finishBtnText}>完成</Text>
+              </TouchableOpacity>
+            </View>
+          </LiquidGlassView>
         </View>
 
         <ScrollView
@@ -577,65 +584,74 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
       <ScrollView contentContainerStyle={styles.hubContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.largeTitle}>力量训练</Text>
 
-        <TouchableOpacity
-          style={styles.startHeroBtn}
-          activeOpacity={0.85}
+        <ScalePressable
+          scaleTo={0.97}
           onPress={() => {
             hapticTap(settings.hapticsEnabled);
             startEmptyWorkout();
           }}
         >
-          <View style={styles.startHeroIcon}>
-            <Ionicons name="add" size={24} color={colors.blue} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.startHeroTitle}>开始自由力量训练</Text>
-            <Text style={styles.startHeroSub}>随时添加动作 · 自动触发组间休息通知与语音读秒</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
-        </TouchableOpacity>
+          <LinearGradient
+            colors={['#1E90FF', colors.blue, colors.blueDeep]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.startHeroBtn}
+          >
+            <View style={styles.startHeroIcon}>
+              <Ionicons name="add" size={24} color={colors.blue} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.startHeroTitle}>开始自由力量训练</Text>
+              <Text style={styles.startHeroSub}>自动触发组间休息锁屏通知与 3-2-1 语音读秒</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.85)" />
+          </LinearGradient>
+        </ScalePressable>
 
-        <TouchableOpacity
-          style={styles.voiceHeroCard}
-          activeOpacity={0.84}
+        <ScalePressable
+          scaleTo={0.97}
           onPress={() => {
             hapticTap(settings.hapticsEnabled);
             onOpenVoice();
           }}
         >
-          <View style={styles.voiceHeroIcon}>
-            <Ionicons name="mic" size={20} color={colors.indigo} />
+          <View style={styles.voiceHeroCard}>
+            <View style={styles.voiceHeroIcon}>
+              <Ionicons name="mic" size={19} color={colors.blue} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.voiceHeroTitle}>一句话中英语音快记</Text>
+              <Text style={styles.voiceHeroSub}>口述日期、动作和重量，自动归类并算 PR</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={colors.quaternaryLabel} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.voiceHeroTitle}>一句话中英语音快记</Text>
-            <Text style={styles.voiceHeroSub}>口述日期、动作和重量，自动分类归档</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.tertiaryLabel} />
-        </TouchableOpacity>
+        </ScalePressable>
 
         {/* Split Templates */}
         <Text style={styles.sectionLabel}>精选分化模板</Text>
         <View style={styles.templateGrid}>
           {WORKOUT_TEMPLATES.map((tpl) => (
-            <TouchableOpacity
+            <ScalePressable
               key={tpl.id}
-              style={styles.templateCard}
-              activeOpacity={0.82}
+              style={styles.templateWrap}
+              scaleTo={0.96}
               onPress={() => {
                 hapticTap(settings.hapticsEnabled);
                 startTemplateWorkout(tpl);
               }}
             >
-              <View style={[styles.tplColorBar, { backgroundColor: tpl.accentColor }]} />
-              <Text style={styles.tplCardTitle}>{tpl.name}</Text>
-              <Text style={styles.tplCardSub} numberOfLines={2}>
-                {tpl.subtitle}
-              </Text>
-              <View style={styles.tplCardFoot}>
-                <Text style={[styles.tplStartLink, { color: tpl.accentColor }]}>立即开练</Text>
-                <Ionicons name="arrow-forward" size={13} color={tpl.accentColor} />
+              <View style={styles.templateCard}>
+                <View style={[styles.tplColorBar, { backgroundColor: tpl.accentColor }]} />
+                <Text style={styles.tplCardTitle}>{tpl.name}</Text>
+                <Text style={styles.tplCardSub} numberOfLines={2}>
+                  {tpl.subtitle}
+                </Text>
+                <View style={styles.tplCardFoot}>
+                  <Text style={[styles.tplStartLink, { color: tpl.accentColor }]}>立即开练</Text>
+                  <Ionicons name="arrow-forward" size={13} color={tpl.accentColor} />
+                </View>
               </View>
-            </TouchableOpacity>
+            </ScalePressable>
           ))}
         </View>
 
@@ -704,34 +720,37 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: 'transparent',
   },
   hubContent: {
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 130,
+    paddingTop: 12,
+    paddingBottom: 148,
     gap: 14,
   },
   largeTitle: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.6,
+    letterSpacing: -0.9,
     marginBottom: 2,
   },
   startHeroBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.blue,
+    gap: 13,
     borderRadius: radii.lg,
-    padding: 16,
-    ...cardShadow,
+    padding: 18,
+    shadowColor: colors.blue,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.24,
+    shadowRadius: 20,
+    elevation: 6,
   },
   startHeroIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -740,9 +759,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '700',
+    letterSpacing: -0.2,
   },
   startHeroSub: {
-    color: 'rgba(255,255,255,0.85)',
+    color: 'rgba(255,255,255,0.86)',
     fontSize: 12,
     marginTop: 2,
   },
@@ -752,22 +772,22 @@ const styles = StyleSheet.create({
     color: colors.secondaryLabel,
     marginTop: 4,
     marginBottom: -4,
-    paddingLeft: 2,
+    paddingLeft: 4,
   },
   templateGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
   },
-  templateCard: {
+  templateWrap: {
     width: '48.3%',
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 14,
-    ...cardShadow,
+  },
+  templateCard: {
+    ...ceramicCard,
+    padding: 16,
   },
   tplColorBar: {
-    width: 28,
+    width: 26,
     height: 4,
     borderRadius: 2,
     marginBottom: 10,
@@ -776,6 +796,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: colors.label,
+    letterSpacing: -0.2,
   },
   tplCardSub: {
     fontSize: 12,
@@ -792,13 +813,11 @@ const styles = StyleSheet.create({
   },
   tplStartLink: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 18,
-    ...cardShadow,
+    ...ceramicCard,
+    padding: 20,
   },
   cardTitle: {
     fontSize: 16,
@@ -841,15 +860,17 @@ const styles = StyleSheet.create({
     color: colors.secondaryLabel,
   },
   // Active Session Styles
+  sessionTopWrap: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
   sessionTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.separator,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
   discardBtn: {
     paddingHorizontal: 10,
@@ -896,16 +917,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   emptyWorkoutCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 24,
+    ...ceramicCard,
+    padding: 26,
     alignItems: 'center',
     gap: 8,
-    ...cardShadow,
   },
   emptyWorkoutTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.label,
   },
   emptyWorkoutSub: {
@@ -915,10 +934,8 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   exerciseCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 16,
-    ...cardShadow,
+    ...ceramicCard,
+    padding: 18,
   },
   exerciseHeader: {
     flexDirection: 'row',
@@ -1114,19 +1131,17 @@ const styles = StyleSheet.create({
     color: colors.indigo,
   },
   voiceHeroCard: {
+    ...ceramicCard,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 15,
-    ...cardShadow,
+    padding: 16,
   },
   voiceHeroIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.indigoSoft,
+    backgroundColor: colors.blueSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,8 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store/AppContext';
-import { colors, floatingShadow, radii } from '../theme/appleTheme';
+import { LiquidGlassView } from './LiquidGlassSurface';
+import { colors, radii } from '../theme/appleTheme';
 import { hapticTap } from '../services/nativeServices';
 
 function formatMMSS(totalSec: number): string {
@@ -18,167 +20,195 @@ export const RestTimerBanner: React.FC = () => {
 
   const progress = Math.max(0, Math.min(1, restRemainingSeconds / Math.max(1, restTimer.totalSeconds)));
   const isFinalCountdown = restRemainingSeconds <= 3;
+  const accent = isFinalCountdown ? colors.gold : colors.blue;
+
+  const ringSize = 46;
+  const strokeWidth = 4.5;
+  const r = (ringSize - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * r;
+  const dashOffset = circumference * (1 - progress);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.topRow}>
-        <View style={styles.leftInfo}>
-          <View
-            style={[
-              styles.dot,
-              { backgroundColor: isFinalCountdown ? colors.orange : colors.blue },
-            ]}
+    <LiquidGlassView
+      borderRadius={26}
+      glassEffectStyle="regular"
+      tintColor={isFinalCountdown ? 'rgba(255, 149, 0, 0.10)' : 'rgba(255, 255, 255, 0.68)'}
+      isInteractive
+      style={styles.island}
+    >
+      <View style={styles.inner}>
+        {/* Circular Countdown Ring */}
+        <View style={styles.ringWrap}>
+          <Svg width={ringSize} height={ringSize}>
+            <Circle
+              cx={ringSize / 2}
+              cy={ringSize / 2}
+              r={r}
+              stroke="rgba(15, 23, 42, 0.08)"
+              strokeWidth={strokeWidth}
+              fill="none"
+            />
+            <Circle
+              cx={ringSize / 2}
+              cy={ringSize / 2}
+              r={r}
+              stroke={accent}
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${circumference} ${circumference}`}
+              strokeDashoffset={dashOffset}
+              strokeLinecap="round"
+              rotation="-90"
+              origin={`${ringSize / 2}, ${ringSize / 2}`}
+              fill="none"
+            />
+          </Svg>
+          <Ionicons
+            name="timer-outline"
+            size={18}
+            color={accent}
+            style={styles.ringIcon}
           />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label} numberOfLines={1}>
-              组间休息 · {restTimer.exerciseName}
+        </View>
+
+        {/* Center Info + Tabular Countdown */}
+        <View style={styles.infoCol}>
+          <View style={styles.topLine}>
+            <Text style={styles.title} numberOfLines={1}>
+              {restTimer.exerciseName}
             </Text>
-            <View style={styles.statusRow}>
-              <Ionicons name="notifications-outline" size={11} color="#A1A1AA" />
-              <Text style={styles.subLabel}>
-                锁屏提醒已预约{settings.voiceCountdown ? ' · 语音读秒开' : ''}
+            <Text style={[styles.countdown, { color: accent }]}>
+              {formatMMSS(restRemainingSeconds)}
+            </Text>
+          </View>
+
+          <View style={styles.bottomLine}>
+            <View style={styles.metaBadge}>
+              <Ionicons name="notifications-outline" size={11} color={colors.secondaryLabel} />
+              <Text style={styles.metaText}>
+                锁屏提醒{settings.voiceCountdown ? ' · 语音读秒' : ''}
               </Text>
+            </View>
+
+            <View style={styles.controls}>
+              <TouchableOpacity
+                style={styles.stepPill}
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  adjustRestTimer(-15);
+                }}
+              >
+                <Text style={styles.stepText}>-15s</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.stepPill}
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  adjustRestTimer(15);
+                }}
+              >
+                <Text style={styles.stepText}>+15s</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.skipPill}
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  cancelRestTimer();
+                }}
+              >
+                <Text style={styles.skipText}>跳过</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
-
-        <Text style={[styles.countdown, isFinalCountdown && { color: '#FFB340' }]}>
-          {formatMMSS(restRemainingSeconds)}
-        </Text>
       </View>
-
-      {/* Progress Track */}
-      <View style={styles.progressTrack}>
-        <View
-          style={[
-            styles.progressFill,
-            {
-              width: `${Math.round(progress * 100)}%`,
-              backgroundColor: isFinalCountdown ? '#FFB340' : colors.blue,
-            },
-          ]}
-        />
-      </View>
-
-      {/* Quick Actions */}
-      <View style={styles.actionsRow}>
-        <TouchableOpacity
-          style={styles.pillBtn}
-          onPress={() => {
-            hapticTap(settings.hapticsEnabled);
-            adjustRestTimer(-15);
-          }}
-        >
-          <Text style={styles.pillBtnText}>-15s</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.pillBtn}
-          onPress={() => {
-            hapticTap(settings.hapticsEnabled);
-            adjustRestTimer(15);
-          }}
-        >
-          <Text style={styles.pillBtnText}>+15s</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.pillBtn, styles.skipBtn]}
-          onPress={() => {
-            hapticTap(settings.hapticsEnabled);
-            cancelRestTimer();
-          }}
-        >
-          <Text style={styles.skipBtnText}>跳过休息</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    </LiquidGlassView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    marginHorizontal: 14,
-    marginBottom: 8,
-    backgroundColor: '#1C1C1E',
-    borderRadius: radii.lg,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    ...floatingShadow,
+  island: {
+    marginBottom: 10,
   },
-  topRow: {
+  inner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  ringWrap: {
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringIcon: {
+    position: 'absolute',
+  },
+  infoCol: {
+    flex: 1,
+    gap: 6,
+  },
+  topLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  title: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.label,
+  },
+  countdown: {
+    fontSize: 22,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.6,
+  },
+  bottomLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 6,
   },
-  leftInfo: {
+  metaBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    flex: 1,
+    gap: 3,
+    flexShrink: 1,
   },
-  dot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  label: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
-  },
-  subLabel: {
-    color: '#A1A1AA',
+  metaText: {
     fontSize: 11,
+    color: colors.secondaryLabel,
+    fontWeight: '500',
   },
-  countdown: {
-    color: '#FFFFFF',
-    fontSize: 26,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  progressTrack: {
-    height: 4,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    borderRadius: 2,
-    overflow: 'hidden',
-    marginTop: 10,
-    marginBottom: 10,
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  actionsRow: {
+  controls: {
     flexDirection: 'row',
-    gap: 8,
-  },
-  pillBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.13)',
     alignItems: 'center',
+    gap: 6,
   },
-  pillBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
+  stepPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(15, 23, 42, 0.06)',
   },
-  skipBtn: {
-    flex: 1.4,
+  stepText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.label,
+  },
+  skipPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
     backgroundColor: colors.blue,
   },
-  skipBtnText: {
+  skipText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
   },
 });

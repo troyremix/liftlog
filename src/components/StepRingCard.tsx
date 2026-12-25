@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { PedometerSnapshot } from '../services/nativeServices';
-import { cardShadow, colors, radii } from '../theme/appleTheme';
+import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 interface StepRingCardProps {
   snapshot: PedometerSnapshot;
@@ -24,8 +24,8 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
   const progress = Math.min(1, goal > 0 ? totalToday / goal : 0);
   const pct = Math.round(progress * 100);
 
-  const size = 94;
-  const strokeWidth = 10;
+  const size = 98;
+  const strokeWidth = 10.5;
   const r = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * r;
   const dashOffset = circumference * (1 - progress);
@@ -36,16 +36,16 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
     <View style={styles.card}>
       <View style={styles.topRow}>
         <View style={styles.titleWrap}>
-          <View style={[styles.iconBadge, { backgroundColor: colors.greenSoft }]}>
+          <View style={styles.iconBadge}>
             <Ionicons name="footsteps" size={16} color={colors.green} />
           </View>
           <View>
-            <Text style={styles.title}>今日步数</Text>
-            <Text style={styles.subtitle}>iPhone 运动协处理器直读</Text>
+            <Text style={styles.title}>今日活动步数</Text>
+            <Text style={styles.subtitle}>iPhone 运动协处理器实时同步</Text>
           </View>
         </View>
         <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn} hitSlop={8}>
-          <Ionicons name="refresh" size={16} color={colors.tertiaryLabel} />
+          <Ionicons name="refresh" size={15} color={colors.secondaryLabel} />
         </TouchableOpacity>
       </View>
 
@@ -54,6 +54,12 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
           <View style={styles.mainBody}>
             <View style={styles.ringWrap}>
               <Svg width={size} height={size}>
+                <Defs>
+                  <LinearGradient id="stepGrad" x1="0" y1="0" x2="1" y2="1">
+                    <Stop offset="0%" stopColor="#34D399" />
+                    <Stop offset="100%" stopColor="#16B364" />
+                  </LinearGradient>
+                </Defs>
                 <Circle
                   cx={size / 2}
                   cy={size / 2}
@@ -66,7 +72,7 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
                   cx={size / 2}
                   cy={size / 2}
                   r={r}
-                  stroke={colors.green}
+                  stroke="url(#stepGrad)"
                   strokeWidth={strokeWidth}
                   strokeDasharray={`${circumference} ${circumference}`}
                   strokeDashoffset={dashOffset}
@@ -78,22 +84,22 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
               </Svg>
               <View style={styles.ringCenter}>
                 <Text style={styles.ringPct}>{pct}%</Text>
-                <Text style={styles.ringLabel}>达成</Text>
+                <Text style={styles.ringLabel}>目标</Text>
               </View>
             </View>
 
             <View style={styles.stepMetrics}>
               <Text style={styles.bigSteps}>{totalToday.toLocaleString()}</Text>
-              <Text style={styles.goalText}>目标 {goal.toLocaleString()} 步</Text>
+              <Text style={styles.goalText}>每日目标 {goal.toLocaleString()} 步</Text>
               <View style={styles.estRow}>
                 <View style={styles.miniTag}>
                   <Text style={styles.miniTagText}>
-                    ≈ {(totalToday * 0.00072).toFixed(1)} km
+                    {(totalToday * 0.00072).toFixed(1)} km
                   </Text>
                 </View>
                 <View style={styles.miniTag}>
                   <Text style={styles.miniTagText}>
-                    ≈ {Math.round(totalToday * 0.038)} kcal
+                    {Math.round(totalToday * 0.038)} kcal
                   </Text>
                 </View>
               </View>
@@ -117,7 +123,7 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
                             backgroundColor: isToday
                               ? colors.green
                               : val >= goal
-                                ? '#7EE09B'
+                                ? '#8BE5B3'
                                 : colors.fill,
                           },
                         ]}
@@ -137,7 +143,7 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
           <Text style={styles.permText}>
             {!snapshot.available
               ? '当前设备未检测到硬件计步器（请在 iPhone 真机上使用）'
-              : '授权「运动与健身」后，自动读取今日与近 7 天真实步数，无需额外耗电。'}
+              : '授权「运动与健身」后，零耗电直读今日与近 7 天真实步数。'}
           </Text>
           {snapshot.available && (
             <TouchableOpacity style={styles.permBtn} onPress={onRequestPermission}>
@@ -152,16 +158,14 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 18,
-    ...cardShadow,
+    ...ceramicCard,
+    padding: 20,
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   titleWrap: {
     flexDirection: 'row',
@@ -169,25 +173,28 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   iconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: colors.greenSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.label,
+    letterSpacing: -0.2,
   },
   subtitle: {
     fontSize: 12,
     color: colors.tertiaryLabel,
+    marginTop: 1,
   },
   refreshBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: colors.surfaceSecondary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -195,11 +202,11 @@ const styles = StyleSheet.create({
   mainBody: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 18,
+    gap: 20,
   },
   ringWrap: {
-    width: 94,
-    height: 94,
+    width: 98,
+    height: 98,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -208,22 +215,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ringPct: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 19,
+    fontWeight: '800',
     color: colors.label,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.4,
   },
   ringLabel: {
     fontSize: 10,
+    fontWeight: '600',
     color: colors.tertiaryLabel,
   },
   stepMetrics: {
     flex: 1,
   },
   bigSteps: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 38,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.8,
+    letterSpacing: -1.2,
+    fontVariant: ['tabular-nums'],
   },
   goalText: {
     fontSize: 13,
@@ -237,21 +248,22 @@ const styles = StyleSheet.create({
   },
   miniTag: {
     backgroundColor: colors.surfaceSecondary,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radii.pill,
   },
   miniTagText: {
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     color: colors.secondaryLabel,
+    fontVariant: ['tabular-nums'],
   },
   weekChart: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    marginTop: 16,
-    paddingTop: 14,
+    marginTop: 18,
+    paddingTop: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.separator,
   },
@@ -265,11 +277,12 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   barFill: {
-    width: 14,
-    borderRadius: 7,
+    width: 12,
+    borderRadius: 6,
   },
   barDay: {
     fontSize: 11,
+    fontWeight: '600',
     color: colors.tertiaryLabel,
   },
   barDayToday: {
@@ -279,24 +292,24 @@ const styles = StyleSheet.create({
   permBox: {
     backgroundColor: colors.surfaceSecondary,
     borderRadius: radii.md,
-    padding: 14,
+    padding: 15,
     gap: 10,
   },
   permText: {
     fontSize: 13,
-    lineHeight: 19,
+    lineHeight: 20,
     color: colors.secondaryLabel,
   },
   permBtn: {
     alignSelf: 'flex-start',
     backgroundColor: colors.green,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
     borderRadius: radii.pill,
   },
   permBtnText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });

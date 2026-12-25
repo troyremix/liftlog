@@ -16,7 +16,8 @@ import {
   sendTestNotification,
   speakText,
 } from '../services/nativeServices';
-import { cardShadow, colors, radii } from '../theme/appleTheme';
+import { isNativeLiquidGlassSupported } from '../components/LiquidGlassSurface';
+import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 // Display Mon -> Sun while preserving iOS UNCalendarNotificationTrigger weekday (1=Sun..7=Sat)
 const WEEKDAY_OPTIONS = [
@@ -35,6 +36,7 @@ const STEP_GOALS = [6000, 8000, 10000, 12000];
 export const SettingsScreen: React.FC = () => {
   const { settings, updateSettings, loadDemoData, clearAllData } = useApp();
   const [testingNotif, setTestingNotif] = useState(false);
+  const liquidGlassActive = isNativeLiquidGlassSupported();
 
   const toggleWeekday = async (dayVal: number) => {
     hapticTap(settings.hapticsEnabled);
@@ -291,7 +293,44 @@ export const SettingsScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Section 4: Data Management */}
+        {/* Section 4: Visual Material Engine */}
+        <Text style={styles.sectionTitle}>界面材质引擎</Text>
+        <View style={styles.groupCard}>
+          <View style={styles.row}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, { backgroundColor: colors.blueSoft }]}>
+                <Ionicons name="sparkles" size={16} color={colors.blue} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>
+                  {liquidGlassActive ? 'iOS 原生液态玻璃（Liquid Glass）' : '光学通透磨砂玻璃'}
+                </Text>
+                <Text style={styles.rowSub}>
+                  {liquidGlassActive
+                    ? '当前设备已启用硬件实时光学折射与悬浮胶囊融合'
+                    : '在 iOS 26+ 设备运行独立安装包时自动激活真·液态玻璃'}
+                </Text>
+              </View>
+            </View>
+            <View
+              style={[
+                styles.statusBadge,
+                { backgroundColor: liquidGlassActive ? colors.greenSoft : colors.blueSoft },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  { color: liquidGlassActive ? colors.green : colors.blue },
+                ]}
+              >
+                {liquidGlassActive ? '已激活' : '已适配'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Section 5: Data Management */}
         <Text style={styles.sectionTitle}>数据管理</Text>
         <View style={styles.groupCard}>
           <TouchableOpacity
@@ -346,33 +385,40 @@ export const SettingsScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: 'transparent',
   },
   content: {
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 130,
+    paddingTop: 12,
+    paddingBottom: 148,
   },
   largeTitle: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.6,
+    letterSpacing: -0.9,
     marginBottom: 14,
   },
   sectionTitle: {
     fontSize: 13,
     fontWeight: '600',
     color: colors.secondaryLabel,
-    marginTop: 12,
+    marginTop: 14,
     marginBottom: 8,
     paddingLeft: 6,
   },
   groupCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    ...ceramicCard,
     paddingHorizontal: 16,
-    ...cardShadow,
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  statusBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   row: {
     flexDirection: 'row',

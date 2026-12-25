@@ -14,8 +14,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { estimateOneRM, useApp } from '../store/AppContext';
 import { AppleLineChart, ChartPoint } from '../components/AppleLineChart';
+import { LiquidGlassView } from '../components/LiquidGlassSurface';
+import { ScalePressable } from '../components/ScalePressable';
 import { hapticTap } from '../services/nativeServices';
-import { cardShadow, colors, radii } from '../theme/appleTheme';
+import { ceramicCard, cardShadow, colors, radii } from '../theme/appleTheme';
 
 type MetricTab = 'weight' | 'bodyFat' | 'measure' | 'strength';
 type MeasureKey = 'chestCm' | 'waistCm' | 'armCm' | 'thighCm';
@@ -205,21 +207,21 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
           <Text style={styles.largeTitle}>体态与力量</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={styles.voiceMiniBtn}
-              onPress={() => {
-                hapticTap(settings.hapticsEnabled);
-                onOpenVoice();
-              }}
+          <ScalePressable scaleTo={0.95} onPress={openAddModal}>
+            <LiquidGlassView
+              borderRadius={radii.pill}
+              glassEffectStyle="regular"
+              tintColor="rgba(0, 122, 255, 0.12)"
+              isInteractive
+              elevated={false}
+              style={styles.addGlassPill}
             >
-              <Ionicons name="mic" size={16} color={colors.blue} />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
-              <Ionicons name="add" size={18} color="#FFFFFF" />
-              <Text style={styles.addBtnText}>记录</Text>
-            </TouchableOpacity>
-          </View>
+              <View style={styles.addGlassInner}>
+                <Ionicons name="add" size={17} color={colors.blue} />
+                <Text style={styles.addGlassText}>记录</Text>
+              </View>
+            </LiquidGlassView>
+          </ScalePressable>
         </View>
 
         {/* Authentic iOS Segmented Control */}
@@ -493,12 +495,12 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: 'transparent',
   },
   content: {
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 130,
+    paddingTop: 12,
+    paddingBottom: 148,
     gap: 14,
   },
   headerRow: {
@@ -507,48 +509,37 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   largeTitle: {
-    fontSize: 32,
-    fontWeight: '700',
+    fontSize: 34,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.6,
+    letterSpacing: -0.9,
   },
-  addBtn: {
+  addGlassPill: {
+    borderWidth: 1,
+    borderColor: 'rgba(0, 122, 255, 0.16)',
+  },
+  addGlassInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.blue,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
+    paddingVertical: 9,
   },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  voiceMiniBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.blueSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addBtnText: {
-    color: '#FFFFFF',
+  addGlassText: {
+    color: colors.blue,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   segmentWrap: {
     flexDirection: 'row',
-    backgroundColor: '#E5E5EA',
-    borderRadius: 12,
-    padding: 3,
+    backgroundColor: 'rgba(15, 23, 42, 0.06)',
+    borderRadius: 14,
+    padding: 3.5,
   },
   segmentItem: {
     flex: 1,
-    paddingVertical: 7,
-    borderRadius: 9,
+    paddingVertical: 8,
+    borderRadius: 11,
     alignItems: 'center',
   },
   segmentItemActive: {
@@ -562,6 +553,7 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: colors.label,
+    fontWeight: '700',
   },
   subPillsRow: {
     flexDirection: 'row',
@@ -571,12 +563,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   subPill: {
-    paddingHorizontal: 13,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: radii.pill,
     backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.separator,
+    borderWidth: 1,
+    borderColor: colors.ceramicBorder,
   },
   subPillText: {
     fontSize: 13,
@@ -584,15 +576,14 @@ const styles = StyleSheet.create({
     color: colors.secondaryLabel,
   },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 18,
-    ...cardShadow,
+    ...ceramicCard,
+    padding: 20,
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.label,
+    letterSpacing: -0.2,
   },
   snapshotGrid: {
     flexDirection: 'row',
@@ -601,20 +592,22 @@ const styles = StyleSheet.create({
   },
   snapCard: {
     width: '48.3%',
-    backgroundColor: colors.surface,
+    ...ceramicCard,
     borderRadius: radii.md,
-    padding: 14,
-    ...cardShadow,
+    padding: 16,
   },
   snapLabel: {
     fontSize: 12,
+    fontWeight: '600',
     color: colors.tertiaryLabel,
   },
   snapVal: {
-    fontSize: 19,
-    fontWeight: '700',
+    fontSize: 21,
+    fontWeight: '800',
     color: colors.label,
-    marginTop: 4,
+    marginTop: 5,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.4,
   },
   emptyLog: {
     fontSize: 13,

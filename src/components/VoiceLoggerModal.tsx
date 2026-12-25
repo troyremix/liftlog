@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
+  Animated,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store/AppContext';
 import {
@@ -25,7 +26,7 @@ import {
   SpeechSessionController,
 } from '../services/speechRecognitionService';
 import { hapticTap } from '../services/nativeServices';
-import { cardShadow, colors, radii } from '../theme/appleTheme';
+import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 interface VoiceLoggerModalProps {
   visible: boolean;
@@ -89,6 +90,23 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
 
   // Editable draft derived from live parsing
   const [draft, setDraft] = useState<ParsedVoiceWorkoutResult | null>(null);
+  const pulseAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!listening) {
+      pulseAnim.stopAnimation();
+      pulseAnim.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 0, duration: 900, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [listening, pulseAnim]);
 
   useEffect(() => {
     if (!visible) {
@@ -342,19 +360,49 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
             {/* Native Mic Trigger Button (active in standalone .ipa) or Dictation Focus CTA (Expo Go) */}
             {nativeSpeechSupported ? (
               <View style={styles.micZone}>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={toggleListening}
-                  style={[
-                    styles.micButton,
-                    listening && styles.micButtonActive,
-                    listening && {
-                      transform: [{ scale: 1 + volumeLevel * 0.12 }],
-                    },
-                  ]}
-                >
-                  <Ionicons name={listening ? 'stop' : 'mic'} size={28} color="#FFFFFF" />
-                </TouchableOpacity>
+                <View style={styles.micOrbStage}>
+                  {listening && (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.micPulseHalo,
+                        {
+                          opacity: pulseAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0.35, 0.08],
+                          }),
+                          transform: [
+                            {
+                              scale: pulseAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [1, 1.48],
+                              }),
+                            },
+                          ],
+                        },
+                      ]}
+                    />
+                  )}
+                  <TouchableOpacity activeOpacity={0.88} onPress={toggleListening}>
+                    <LinearGradient
+                      colors={
+                        listening
+                          ? ['#FF5E57', '#FF3B30']
+                          : ['#30B0C7', colors.blue, '#5856D6']
+                      }
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[
+                        styles.micButton,
+                        listening && {
+                          transform: [{ scale: 1 + volumeLevel * 0.1 }],
+                        },
+                      ]}
+                    >
+                      <Ionicons name={listening ? 'stop' : 'mic'} size={28} color="#FFFFFF" />
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
                 <Text style={styles.micHint}>
                   {listening
                     ? `正在聆听（${locale === 'zh-CN' ? '中文' : 'English'}）… 点击结束`
@@ -697,11 +745,9 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   voiceCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 16,
+    ...ceramicCard,
+    padding: 18,
     gap: 12,
-    ...cardShadow,
   },
   voiceTopRow: {
     flexDirection: 'row',
@@ -751,25 +797,33 @@ const styles = StyleSheet.create({
   },
   micZone: {
     alignItems: 'center',
-    paddingVertical: 10,
-    gap: 10,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  micOrbStage: {
+    width: 96,
+    height: 96,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micPulseHalo: {
+    position: 'absolute',
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: colors.blue,
   },
   micButton: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: colors.blue,
+    width: 70,
+    height: 70,
+    borderRadius: 35,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: colors.blue,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  micButtonActive: {
-    backgroundColor: colors.red,
-    shadowColor: colors.red,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.32,
+    shadowRadius: 16,
+    elevation: 6,
   },
   micHint: {
     fontSize: 13,
@@ -847,11 +901,9 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: 16,
+    ...ceramicCard,
+    padding: 18,
     gap: 10,
-    ...cardShadow,
   },
   dateRow: {
     flexDirection: 'row',

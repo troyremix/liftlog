@@ -1,7 +1,13 @@
-import React, { useState } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  LayoutChangeEvent,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store/AppContext';
@@ -12,9 +18,12 @@ import { ProgressVaultScreen } from './src/screens/ProgressVaultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { RestTimerBanner } from './src/components/RestTimerBanner';
 import { VoiceLoggerModal } from './src/components/VoiceLoggerModal';
-import { hapticSelection } from './src/services/nativeServices';
+import { AmbientCanvas } from './src/components/AmbientCanvas';
+import { LiquidGlassGroup, LiquidGlassView } from './src/components/LiquidGlassSurface';
+import { ScalePressable } from './src/components/ScalePressable';
+import { hapticSelection, hapticTap } from './src/services/nativeServices';
 import { TabKey } from './src/types/models';
-import { colors } from './src/theme/appleTheme';
+import { colors, radii } from './src/theme/appleTheme';
 
 interface TabConfig {
   key: TabKey;
@@ -31,12 +40,30 @@ const TABS: TabConfig[] = [
   { key: 'settings', label: '设置', icon: 'settings-outline', iconActive: 'settings' },
 ];
 
+const TAB_BAR_PADDING = 5;
+
 const MainShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [tabBarInnerWidth, setTabBarInnerWidth] = useState(0);
+
   const insets = useSafeAreaInsets();
   const { activeWorkout, settings } = useApp();
+
+  const activeIdx = TABS.findIndex((t) => t.key === activeTab);
+  const indicatorX = useRef(new Animated.Value(0)).current;
+  const tabItemWidth = tabBarInnerWidth > 0 ? tabBarInnerWidth / TABS.length : 0;
+
+  useEffect(() => {
+    if (tabItemWidth <= 0) return;
+    Animated.spring(indicatorX, {
+      toValue: activeIdx * tabItemWidth,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 6,
+    }).start();
+  }, [activeIdx, tabItemWidth, indicatorX]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -45,7 +72,18 @@ const MainShell: React.FC = () => {
     }, 3200);
   };
 
-  const openVoice = () => setVoiceModalOpen(true);
+  const openVoice = () => {
+    hapticTap(settings.hapticsEnabled);
+    setVoiceModalOpen(true);
+  };
+
+  const onTabBarLayout = (e: LayoutChangeEvent) => {
+    const inner = Math.max(0, e.nativeEvent.layout.width - TAB_BAR_PADDING * 2);
+    if (inner !== tabBarInnerWidth) {
+      setTabBarInnerWidth(inner);
+      indicatorX.setValue(activeIdx * (inner / TABS.length));
+    }
+  };
 
   const renderScreen = () => {
     switch (activeTab) {
@@ -63,69 +101,113 @@ const MainShell: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeRoot} edges={['top']}>
-      <StatusBar style="dark" />
-      <View style={styles.screenHost}>{renderScreen()}</View>
+    <View style={styles.appRoot}>
+      {/* Subtle luminous pearl-sky daylight backdrop for Liquid Glass refraction */}
+      <AmbientCanvas />
 
-      {toastMessage && (
-        <View style={styles.toastWrap} pointerEvents="none">
-          <View style={styles.toastPill}>
-            <Ionicons name="checkmark-circle" size={16} color={colors.green} />
-            <Text style={styles.toastText}>{toastMessage}</Text>
+      <SafeAreaView style={styles.safeRoot} edges={['top']}>
+        <StatusBar style="dark" />
+        <View style={styles.screenHost}>{renderScreen()}</View>
+
+        {/* Floating Liquid Glass Confirmation Toast */}
+        {toastMessage && (
+          <View style={[styles.toastWrap, { top: Math.max(insets.top + 8, 56) }]} pointerEvents="none">
+            <LiquidGlassView borderRadius={radii.pill} glassEffectStyle="regular" style={styles.toastGlass}>
+              <View style={styles.toastInner}>
+                <Ionicons name="checkmark-circle" size={17} color={colors.green} />
+                <Text style={styles.toastText}>{toastMessage}</Text>
+              </View>
+            </LiquidGlassView>
           </View>
-        </View>
-      )}
+        )}
 
-      <VoiceLoggerModal
-        visible={voiceModalOpen}
-        onClose={() => setVoiceModalOpen(false)}
-        onSaved={showToast}
-      />
+        <VoiceLoggerModal
+          visible={voiceModalOpen}
+          onClose={() => setVoiceModalOpen(false)}
+          onSaved={showToast}
+        />
 
-      {/* Bottom Floating Rest Timer + Frosted Apple Tab Bar */}
-      <View style={styles.bottomDock} pointerEvents="box-none">
-        <RestTimerBanner />
-
-        <BlurView
-          intensity={Platform.OS === 'ios' ? 88 : 100}
-          tint="systemChromeMaterialLight"
+        {/* iOS 26 Floating Liquid Glass Rest Island + Floating Capsule Dock */}
+        <View
           style={[
-            styles.tabBar,
-            { paddingBottom: Math.max(insets.bottom, 10) },
+            styles.bottomDock,
+            { paddingBottom: Math.max(insets.bottom + 4, 14) },
           ]}
+          pointerEvents="box-none"
         >
-          {TABS.map((t) => {
-            const focused = activeTab === t.key;
-            const showDot = t.key === 'workout' && Boolean(activeWorkout);
-            return (
-              <TouchableOpacity
-                key={t.key}
-                style={styles.tabItem}
-                activeOpacity={0.7}
-                onPress={() => {
-                  if (!focused) {
-                    hapticSelection(settings.hapticsEnabled);
-                    setActiveTab(t.key);
-                  }
-                }}
-              >
-                <View style={styles.tabIconWrap}>
-                  <Ionicons
-                    name={focused ? t.iconActive : t.icon}
-                    size={23}
-                    color={focused ? colors.blue : colors.tertiaryLabel}
+          <RestTimerBanner />
+
+          <LiquidGlassGroup spacing={10} style={styles.dockRow}>
+            {/* Floating Pill Tab Bar */}
+            <LiquidGlassView
+              borderRadius={radii.pill}
+              glassEffectStyle="regular"
+              isInteractive
+              style={styles.tabPillGlass}
+            >
+              <View style={styles.tabPillInner} onLayout={onTabBarLayout}>
+                {tabItemWidth > 0 && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.slidingIndicator,
+                      {
+                        width: tabItemWidth,
+                        transform: [{ translateX: indicatorX }],
+                      },
+                    ]}
                   />
-                  {showDot && <View style={styles.activeDot} />}
+                )}
+                {TABS.map((t) => {
+                  const focused = activeTab === t.key;
+                  const showDot = t.key === 'workout' && Boolean(activeWorkout);
+                  return (
+                    <TouchableOpacity
+                      key={t.key}
+                      style={styles.tabItem}
+                      activeOpacity={0.75}
+                      onPress={() => {
+                        if (!focused) {
+                          hapticSelection(settings.hapticsEnabled);
+                          setActiveTab(t.key);
+                        }
+                      }}
+                    >
+                      <View style={styles.tabIconWrap}>
+                        <Ionicons
+                          name={focused ? t.iconActive : t.icon}
+                          size={21}
+                          color={focused ? colors.blue : colors.secondaryLabel}
+                        />
+                        {showDot && <View style={styles.activeDot} />}
+                      </View>
+                      <Text style={[styles.tabLabel, focused && styles.tabLabelFocused]}>
+                        {t.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </LiquidGlassView>
+
+            {/* Detached Circular Liquid Glass Voice FAB */}
+            <ScalePressable onPress={openVoice} scaleTo={0.92}>
+              <LiquidGlassView
+                borderRadius={29}
+                glassEffectStyle="regular"
+                tintColor="rgba(0, 122, 255, 0.14)"
+                isInteractive
+                style={styles.voiceFabGlass}
+              >
+                <View style={styles.voiceFabInner}>
+                  <Ionicons name="mic" size={23} color={colors.blue} />
                 </View>
-                <Text style={[styles.tabLabel, focused && styles.tabLabelFocused]}>
-                  {t.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </BlurView>
-      </View>
-    </SafeAreaView>
+              </LiquidGlassView>
+            </ScalePressable>
+          </LiquidGlassGroup>
+        </View>
+      </SafeAreaView>
+    </View>
   );
 };
 
@@ -140,37 +222,36 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safeRoot: {
+  appRoot: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  safeRoot: {
+    flex: 1,
+    backgroundColor: 'transparent',
   },
   screenHost: {
     flex: 1,
   },
   toastWrap: {
     position: 'absolute',
-    top: 58,
     left: 16,
     right: 16,
     alignItems: 'center',
-    zIndex: 50,
+    zIndex: 60,
   },
-  toastPill: {
+  toastGlass: {
+    maxWidth: '94%',
+  },
+  toastInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#1C1C1E',
-    paddingHorizontal: 14,
+    gap: 7,
+    paddingHorizontal: 15,
     paddingVertical: 10,
-    borderRadius: 999,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 6,
   },
   toastText: {
-    color: '#FFFFFF',
+    color: colors.label,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -179,17 +260,37 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    paddingHorizontal: 14,
   },
-  tabBar: {
+  dockRow: {
     flexDirection: 'row',
-    paddingTop: 8,
-    paddingHorizontal: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(60,60,67,0.16)',
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(249,249,251,0.78)' : '#F9F9FB',
+    alignItems: 'center',
+    gap: 10,
+  },
+  tabPillGlass: {
+    flex: 1,
+    height: 60,
+  },
+  tabPillInner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: TAB_BAR_PADDING,
+    position: 'relative',
+  },
+  slidingIndicator: {
+    position: 'absolute',
+    left: TAB_BAR_PADDING,
+    top: TAB_BAR_PADDING,
+    bottom: TAB_BAR_PADDING,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(0, 122, 255, 0.11)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 122, 255, 0.14)',
   },
   tabItem: {
     flex: 1,
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -200,7 +301,7 @@ const styles = StyleSheet.create({
   activeDot: {
     position: 'absolute',
     top: -1,
-    right: -5,
+    right: -6,
     width: 7,
     height: 7,
     borderRadius: 4,
@@ -209,9 +310,19 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 10,
     fontWeight: '600',
-    color: colors.tertiaryLabel,
+    color: colors.secondaryLabel,
   },
   tabLabelFocused: {
     color: colors.blue,
+    fontWeight: '700',
+  },
+  voiceFabGlass: {
+    width: 58,
+    height: 58,
+  },
+  voiceFabInner: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

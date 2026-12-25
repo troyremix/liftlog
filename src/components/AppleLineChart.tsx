@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
+import { hapticSelection } from '../services/nativeServices';
 import { colors, radii } from '../theme/appleTheme';
 
 export interface ChartPoint {
@@ -34,7 +35,7 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
   data,
   unit,
   accentColor = colors.blue,
-  height = 190,
+  height = 200,
   emptyText = '记录 2 次以上数据后即可生成趋势曲线',
 }) => {
   const [width, setWidth] = useState(300);
@@ -56,20 +57,29 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
 
   const padLeft = 14;
   const padRight = 14;
-  const padTop = 18;
-  const padBottom = 26;
+  const padTop = 20;
+  const padBottom = 28;
   const plotW = Math.max(40, width - padLeft - padRight);
   const plotH = Math.max(40, height - padTop - padBottom);
 
-  const { coords, minVal, maxVal, linePath, areaPath } = useMemo(() => {
+  const { coords, minVal, maxVal, avgVal, avgY, linePath, areaPath } = useMemo(() => {
     if (data.length === 0) {
-      return { coords: [], minVal: 0, maxVal: 100, linePath: '', areaPath: '' };
+      return {
+        coords: [],
+        minVal: 0,
+        maxVal: 100,
+        avgVal: 0,
+        avgY: null as number | null,
+        linePath: '',
+        areaPath: '',
+      };
     }
     const vals = data.map((d) => d.value);
     const rawMin = Math.min(...vals);
     const rawMax = Math.max(...vals);
+    const avg = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
     const spread = rawMax - rawMin;
-    const padVal = spread === 0 ? Math.max(1, rawMax * 0.08) : spread * 0.2;
+    const padVal = spread === 0 ? Math.max(1, rawMax * 0.08) : spread * 0.22;
     const minV = rawMin - padVal;
     const maxV = rawMax + padVal;
     const range = Math.max(0.01, maxV - minV);
@@ -90,7 +100,17 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
         ? `${lp} L ${pts[pts.length - 1].x.toFixed(1)} ${bottomY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${bottomY.toFixed(1)} Z`
         : '';
 
-    return { coords: pts, minVal: rawMin, maxVal: rawMax, linePath: lp, areaPath: ap };
+    const computedAvgY = data.length >= 3 ? padTop + plotH - ((avg - minV) / range) * plotH : null;
+
+    return {
+      coords: pts,
+      minVal: rawMin,
+      maxVal: rawMax,
+      avgVal: avg,
+      avgY: computedAvgY,
+      linePath: lp,
+      areaPath: ap,
+    };
   }, [data, plotW, plotH]);
 
   if (data.length === 0) {
@@ -103,7 +123,7 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
 
   return (
     <View onLayout={onLayout}>
-      {/* Active value header */}
+      {/* Editorial Hero Value Header */}
       <View style={styles.headerRow}>
         <View>
           <Text style={styles.caption}>
@@ -129,23 +149,24 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
                   { color: delta === 0 ? colors.secondaryLabel : delta > 0 ? colors.blue : colors.green },
                 ]}
               >
-                {delta > 0 ? `+${delta}` : `${delta}`} {unit}
+                {delta > 0 ? `↗ +${delta}` : delta < 0 ? `↘ ${delta}` : '持平'} {unit}
               </Text>
             </View>
           )}
           <Text style={styles.rangeText}>
-            区间 {minVal} – {maxVal} {unit}
+            均值 {avgVal} · 区间 {minVal}–{maxVal}
           </Text>
         </View>
       </View>
 
-      {/* SVG Curve */}
+      {/* Smooth SVG Curve with Luminous Halo & Average Guide */}
       <View style={{ height, position: 'relative' }}>
         <Svg width={width} height={height}>
           <Defs>
             <LinearGradient id={`grad_${accentColor}`} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={accentColor} stopOpacity="0.22" />
-              <Stop offset="1" stopColor={accentColor} stopOpacity="0.01" />
+              <Stop offset="0.7" stopColor={accentColor} stopOpacity="0.05" />
+              <Stop offset="1" stopColor={accentColor} stopOpacity="0.0" />
             </LinearGradient>
           </Defs>
 
@@ -161,10 +182,24 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
                 y2={y}
                 stroke={colors.separator}
                 strokeWidth={1}
-                strokeDasharray={t === 1 ? undefined : '3,4'}
+                strokeDasharray={t === 1 ? undefined : '2,5'}
               />
             );
           })}
+
+          {/* Average dashed reference line */}
+          {avgY !== null && (
+            <Line
+              x1={padLeft}
+              y1={avgY}
+              x2={width - padRight}
+              y2={avgY}
+              stroke={accentColor}
+              strokeOpacity={0.3}
+              strokeWidth={1.2}
+              strokeDasharray="4,4"
+            />
+          )}
 
           {areaPath ? <Path d={areaPath} fill={`url(#grad_${accentColor})`} /> : null}
           {linePath ? (
@@ -172,7 +207,7 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
               d={linePath}
               fill="none"
               stroke={accentColor}
-              strokeWidth={2.75}
+              strokeWidth={3}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -183,21 +218,24 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
             return (
               <React.Fragment key={idx}>
                 {isActive && (
-                  <Line
-                    x1={pt.x}
-                    y1={padTop}
-                    x2={pt.x}
-                    y2={padTop + plotH}
-                    stroke={accentColor}
-                    strokeOpacity={0.28}
-                    strokeWidth={1.5}
-                    strokeDasharray="3,3"
-                  />
+                  <>
+                    <Line
+                      x1={pt.x}
+                      y1={padTop}
+                      x2={pt.x}
+                      y2={padTop + plotH}
+                      stroke={accentColor}
+                      strokeOpacity={0.22}
+                      strokeWidth={1.5}
+                      strokeDasharray="3,3"
+                    />
+                    <Circle cx={pt.x} cy={pt.y} r={12} fill={accentColor} fillOpacity={0.14} />
+                  </>
                 )}
                 <Circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={isActive ? 6 : 3.5}
+                  r={isActive ? 5.5 : 3.2}
                   fill={isActive ? accentColor : colors.surface}
                   stroke={accentColor}
                   strokeWidth={isActive ? 2.5 : 2}
@@ -213,7 +251,10 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
             <TouchableOpacity
               key={idx}
               activeOpacity={0.8}
-              onPress={() => setSelectedIdx(idx)}
+              onPress={() => {
+                if (idx !== activeIdx) hapticSelection(true);
+                setSelectedIdx(idx);
+              }}
               style={[
                 styles.touchNode,
                 {
@@ -239,7 +280,7 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
                 key={i}
                 style={[
                   styles.xLabel,
-                  i === activeIdx && { color: accentColor, fontWeight: '600' },
+                  i === activeIdx && { color: accentColor, fontWeight: '700' },
                 ]}
                 numberOfLines={1}
               >
@@ -263,7 +304,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   emptyText: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.tertiaryLabel,
     textAlign: 'center',
   },
@@ -276,7 +317,7 @@ const styles = StyleSheet.create({
   caption: {
     fontSize: 12,
     color: colors.secondaryLabel,
-    fontWeight: '500',
+    fontWeight: '600',
     marginBottom: 2,
   },
   valueLine: {
@@ -285,32 +326,34 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   bigValue: {
-    fontSize: 30,
-    fontWeight: '700',
+    fontSize: 36,
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.6,
+    letterSpacing: -1.1,
+    fontVariant: ['tabular-nums'],
   },
   unit: {
     fontSize: 14,
     fontWeight: '600',
-    color: colors.secondaryLabel,
+    color: colors.tertiaryLabel,
   },
   statsRight: {
     alignItems: 'flex-end',
     gap: 4,
   },
   deltaPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: radii.pill,
   },
   deltaText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   rangeText: {
     fontSize: 11,
     color: colors.tertiaryLabel,
+    fontVariant: ['tabular-nums'],
   },
   touchOverlay: {
     flexDirection: 'row',
@@ -331,5 +374,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.tertiaryLabel,
     textAlign: 'center',
+    fontVariant: ['tabular-nums'],
   },
 });
