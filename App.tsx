@@ -11,6 +11,7 @@ import { BodyMetricsScreen } from './src/screens/BodyMetricsScreen';
 import { ProgressVaultScreen } from './src/screens/ProgressVaultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { RestTimerBanner } from './src/components/RestTimerBanner';
+import { VoiceLoggerModal } from './src/components/VoiceLoggerModal';
 import { hapticSelection } from './src/services/nativeServices';
 import { TabKey } from './src/types/models';
 import { colors } from './src/theme/appleTheme';
@@ -32,17 +33,28 @@ const TABS: TabConfig[] = [
 
 const MainShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const { activeWorkout, settings } = useApp();
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((cur) => (cur === msg ? null : cur));
+    }, 3200);
+  };
+
+  const openVoice = () => setVoiceModalOpen(true);
 
   const renderScreen = () => {
     switch (activeTab) {
       case 'overview':
-        return <OverviewScreen onNavigateTab={setActiveTab} />;
+        return <OverviewScreen onNavigateTab={setActiveTab} onOpenVoice={openVoice} />;
       case 'workout':
-        return <WorkoutScreen />;
+        return <WorkoutScreen onOpenVoice={openVoice} />;
       case 'body':
-        return <BodyMetricsScreen />;
+        return <BodyMetricsScreen onOpenVoice={openVoice} />;
       case 'vault':
         return <ProgressVaultScreen />;
       case 'settings':
@@ -54,6 +66,21 @@ const MainShell: React.FC = () => {
     <SafeAreaView style={styles.safeRoot} edges={['top']}>
       <StatusBar style="dark" />
       <View style={styles.screenHost}>{renderScreen()}</View>
+
+      {toastMessage && (
+        <View style={styles.toastWrap} pointerEvents="none">
+          <View style={styles.toastPill}>
+            <Ionicons name="checkmark-circle" size={16} color={colors.green} />
+            <Text style={styles.toastText}>{toastMessage}</Text>
+          </View>
+        </View>
+      )}
+
+      <VoiceLoggerModal
+        visible={voiceModalOpen}
+        onClose={() => setVoiceModalOpen(false)}
+        onSaved={showToast}
+      />
 
       {/* Bottom Floating Rest Timer + Frosted Apple Tab Bar */}
       <View style={styles.bottomDock} pointerEvents="box-none">
@@ -119,6 +146,33 @@ const styles = StyleSheet.create({
   },
   screenHost: {
     flex: 1,
+  },
+  toastWrap: {
+    position: 'absolute',
+    top: 58,
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    zIndex: 50,
+  },
+  toastPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#1C1C1E',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  toastText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
   },
   bottomDock: {
     position: 'absolute',

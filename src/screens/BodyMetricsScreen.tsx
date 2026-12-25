@@ -32,7 +32,11 @@ function todayDateISO(): string {
   return `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, '0')}-${`${d.getDate()}`.padStart(2, '0')}`;
 }
 
-export const BodyMetricsScreen: React.FC = () => {
+interface BodyMetricsScreenProps {
+  onOpenVoice: () => void;
+}
+
+export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoice }) => {
   const { bodyMetrics, workouts, settings, addBodyMetric, deleteBodyMetric } = useApp();
 
   const [tab, setTab] = useState<MetricTab>('weight');
@@ -201,10 +205,21 @@ export const BodyMetricsScreen: React.FC = () => {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
           <Text style={styles.largeTitle}>体态与力量</Text>
-          <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={styles.addBtnText}>记录</Text>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.voiceMiniBtn}
+              onPress={() => {
+                hapticTap(settings.hapticsEnabled);
+                onOpenVoice();
+              }}
+            >
+              <Ionicons name="mic" size={16} color={colors.blue} />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
+              <Ionicons name="add" size={18} color="#FFFFFF" />
+              <Text style={styles.addBtnText}>记录</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Authentic iOS Segmented Control */}
@@ -505,6 +520,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: radii.pill,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  voiceMiniBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.blueSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   addBtnText: {
     color: '#FFFFFF',

@@ -23,6 +23,7 @@ import { cardShadow, colors, radii } from '../theme/appleTheme';
 
 interface OverviewScreenProps {
   onNavigateTab: (tab: TabKey) => void;
+  onOpenVoice: () => void;
 }
 
 const WEEKDAY_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -32,7 +33,7 @@ function formatShortDate(iso: string): string {
   return `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
-export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab }) => {
+export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, onOpenVoice }) => {
   const {
     workouts,
     activeWorkout,
@@ -113,17 +114,29 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab })
           <Text style={styles.dateSubtitle}>{todayLabel}</Text>
           <View style={styles.titleRow}>
             <Text style={styles.largeTitle}>今日概览</Text>
-            <TouchableOpacity
-              style={styles.quickPlusBtn}
-              onPress={() => {
-                hapticTap(settings.hapticsEnabled);
-                if (!activeWorkout) startEmptyWorkout();
-                onNavigateTab('workout');
-              }}
-            >
-              <Ionicons name={activeWorkout ? 'barbell' : 'add'} size={18} color="#FFFFFF" />
-              <Text style={styles.quickPlusText}>{activeWorkout ? '继续训练' : '开练'}</Text>
-            </TouchableOpacity>
+            <View style={styles.headerActionGroup}>
+              <TouchableOpacity
+                style={styles.voicePillBtn}
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  onOpenVoice();
+                }}
+              >
+                <Ionicons name="mic" size={16} color={colors.blue} />
+                <Text style={styles.voicePillText}>语音记</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickPlusBtn}
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  if (!activeWorkout) startEmptyWorkout();
+                  onNavigateTab('workout');
+                }}
+              >
+                <Ionicons name={activeWorkout ? 'barbell' : 'add'} size={18} color="#FFFFFF" />
+                <Text style={styles.quickPlusText}>{activeWorkout ? '继续训练' : '开练'}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -362,6 +375,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.label,
     letterSpacing: -0.6,
+  },
+  headerActionGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  voicePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.blueSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+  },
+  voicePillText: {
+    color: colors.blue,
+    fontSize: 14,
+    fontWeight: '600',
   },
   quickPlusBtn: {
     flexDirection: 'row',

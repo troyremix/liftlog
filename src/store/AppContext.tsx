@@ -15,6 +15,7 @@ import {
   WorkoutSet,
   WorkoutTemplate,
 } from '../types/models';
+import { ParsedVoiceWorkoutResult } from '../services/voiceWorkoutParser';
 import { createDemoData, DEFAULT_EXERCISES, DEFAULT_SETTINGS } from '../data/defaultExercises';
 import {
   cancelScheduledNotification,
@@ -96,12 +97,25 @@ interface AppContextValue {
   // Settings
   updateSettings: (patch: Partial<ReminderSettings>) => Promise<{ permissionDenied?: boolean }>;
 
+  // Voice quick-log actions
+  saveVoiceParsedLog: (
+    parsed: ParsedVoiceWorkoutResult,
+    options?: { includeBodyMetric?: boolean }
+  ) => { savedWorkout: WorkoutSession | null; savedBodyMetric: boolean; prCount: number };
+  appendVoiceExercisesToActive: (parsed: ParsedVoiceWorkoutResult) => { addedCount: number; prCount: number };
+
   // Demo & Reset
   loadDemoData: () => void;
   clearAllData: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
+
+function sortWorkoutsDesc(list: WorkoutSession[]): WorkoutSession[] {
+  return [...list].sort(
+    (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+  );
+}
 
 const makeId = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -612,7 +626,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notes: notes?.trim() || undefined,
       };
 
-      setWorkouts((prev) => [completedSession, ...prev]);
+      setWorkouts((prev) => sortWorkoutsDesc([completedSession, ...prev]));
       setActiveWorkout(null);
       cancelRestTimer().catch(() => {});
       return completedSession;
@@ -706,6 +720,209 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [settings]
   );
 
+  const saveVoiceParsedLog = useCallback(
+    (
+      parsed: ParsedVoiceWorkoutResult,
+      options?: { includeBodyMetric?: boolean }
+    ): { savedWorkout: WorkoutSession | null; savedBodyMetric: boolean; prCount: number } => {
+      const includeBody = options?.includeBodyMetric ?? true;
+      let savedBodyMetric = false;
+
+      if (includeBody && parsed.bodyMetric) {
+        const bm = parsed.bodyMetric;
+        const latestW = bodyMetrics[bodyMetrics.length - 1]?.weightKg;
+        const resolvedWeight = bm.weightKg ?? latestW;
+        if (resolvedWeight && resolvedWeight > 0) {
+          addBodyMetric({
+            dateISO: parsed.dateISO,
+            weightKg: resolvedWeight,
+            bodyFatPct: bm.bodyFatPct,
+            chestCm: bm.chestCm,
+            waistCm: bm.waistCm,
+            armCm: bm.armCm,
+            thighCm: bm.thighCm,
+            note: '语音快记自动归档',
+          });
+          savedBodyMetric = true;
+        }
+      }
+
+      if (parsed.exercises.length === 0) {
+        if (savedBodyMetric) hapticSetComplete(settings.hapticsEnabled);
+        return { savedWorkout: null, savedBodyMetric, prCount: 0 };
+      }
+
+      // Register any brand-new custom exercises automatically
+      const newDefs: ExerciseDefinition[] = [];
+      const resolvedEntries: WorkoutExerciseEntry[] = parsed.exercises.map((draft) => {
+        let exId = draft.exerciseId;
+        if (!exId) {
+          const existing = exercises.find(
+            (e) => e.name.toLowerCase() === draft.exerciseName.trim().toLowerCase()
+          );
+          if (existing) {
+            exId = existing.id;
+          } else {
+            const created: ExerciseDefinition = {
+              id: makeId('ex'),
+              name: draft.exerciseName.trim(),
+              muscleGroup: draft.muscleGroup,
+              defaultRestSeconds: draft.restSeconds || settings.restDefaultSeconds,
+              isCustom: true,
+            };
+            newDefs.push(created);
+            exId = created.id;
+          }
+        }
+
+        const histBest = bestRecordMap.get(exId);
+        let runningBestORM = histBest?.maxOneRM ?? 0;
+
+        const sets: WorkoutSet[] = draft.sets.map((s) => {
+          const orm = estimateOneRM(s.weightKg, s.reps);
+          const isPR = Boolean(histBest && orm > runningBestORM && s.weightKg > 0 && s.reps > 0);
+          if (isPR) runningBestORM = orm;
+          return {
+            id: makeId('set'),
+            weightKg: s.weightKg,
+            reps: s.reps,
+            completed: true,
+            completedAt: parsed.startedAtISO,
+            isPR,
+          };
+        });
+
+        return {
+          id: makeId('we'),
+          exerciseId: exId,
+          exerciseName: draft.exerciseName.trim(),
+          muscleGroup: draft.muscleGroup,
+          restSeconds: draft.restSeconds || settings.restDefaultSeconds,
+          sets,
+        };
+      });
+
+      if (newDefs.length > 0) {
+        setExercises((prev) => [...newDefs, ...prev]);
+      }
+
+      const totalSets = resolvedEntries.reduce((acc, e) => acc + e.sets.length, 0);
+      const durationSeconds = (parsed.durationMinutes ?? Math.max(10, Math.round(totalSets * 3.5))) * 60;
+      const startMs = new Date(parsed.startedAtISO).getTime();
+
+      const draftSession: WorkoutSession = {
+        id: makeId('wo'),
+        title: parsed.title || `${parsed.dateLabel} 力量训练`,
+        startedAt: parsed.startedAtISO,
+        finishedAt: new Date(startMs + durationSeconds * 1000).toISOString(),
+        durationSeconds,
+        totalVolumeKg: 0,
+        totalSets: 0,
+        prCount: 0,
+        exercises: resolvedEntries,
+        notes: `语音记录：${parsed.rawText}`,
+      };
+
+      const summary = summarizeWorkout(draftSession);
+      const finalSession: WorkoutSession = {
+        ...draftSession,
+        totalVolumeKg: summary.totalVolumeKg,
+        totalSets: summary.totalSets,
+        prCount: summary.prCount,
+      };
+
+      setWorkouts((prev) => sortWorkoutsDesc([finalSession, ...prev]));
+
+      if (summary.prCount > 0) {
+        hapticPRCelebration(settings.hapticsEnabled);
+      } else {
+        hapticSetComplete(settings.hapticsEnabled);
+      }
+
+      return { savedWorkout: finalSession, savedBodyMetric, prCount: summary.prCount };
+    },
+    [addBodyMetric, bestRecordMap, bodyMetrics, exercises, settings.hapticsEnabled, settings.restDefaultSeconds]
+  );
+
+  const appendVoiceExercisesToActive = useCallback(
+    (parsed: ParsedVoiceWorkoutResult): { addedCount: number; prCount: number } => {
+      if (!activeWorkout || parsed.exercises.length === 0) {
+        return { addedCount: 0, prCount: 0 };
+      }
+
+      const newDefs: ExerciseDefinition[] = [];
+      let totalPRs = 0;
+
+      const addedEntries: WorkoutExerciseEntry[] = parsed.exercises.map((draft) => {
+        let exId = draft.exerciseId;
+        if (!exId) {
+          const existing = exercises.find(
+            (e) => e.name.toLowerCase() === draft.exerciseName.trim().toLowerCase()
+          );
+          if (existing) {
+            exId = existing.id;
+          } else {
+            const created: ExerciseDefinition = {
+              id: makeId('ex'),
+              name: draft.exerciseName.trim(),
+              muscleGroup: draft.muscleGroup,
+              defaultRestSeconds: draft.restSeconds || settings.restDefaultSeconds,
+              isCustom: true,
+            };
+            newDefs.push(created);
+            exId = created.id;
+          }
+        }
+
+        const histBest = bestRecordMap.get(exId);
+        let runningBestORM = histBest?.maxOneRM ?? 0;
+
+        const sets: WorkoutSet[] = draft.sets.map((s) => {
+          const orm = estimateOneRM(s.weightKg, s.reps);
+          const isPR = Boolean(histBest && orm > runningBestORM && s.weightKg > 0 && s.reps > 0);
+          if (isPR) {
+            runningBestORM = orm;
+            totalPRs += 1;
+          }
+          return {
+            id: makeId('set'),
+            weightKg: s.weightKg,
+            reps: s.reps,
+            completed: true,
+            completedAt: new Date().toISOString(),
+            isPR,
+          };
+        });
+
+        return {
+          id: makeId('we'),
+          exerciseId: exId,
+          exerciseName: draft.exerciseName.trim(),
+          muscleGroup: draft.muscleGroup,
+          restSeconds: draft.restSeconds || settings.restDefaultSeconds,
+          sets,
+        };
+      });
+
+      if (newDefs.length > 0) {
+        setExercises((prev) => [...newDefs, ...prev]);
+      }
+
+      setActiveWorkout((prev) =>
+        prev ? { ...prev, exercises: [...prev.exercises, ...addedEntries] } : prev
+      );
+
+      if (totalPRs > 0) {
+        hapticPRCelebration(settings.hapticsEnabled);
+      } else {
+        hapticSetComplete(settings.hapticsEnabled);
+      }
+
+      return { addedCount: addedEntries.length, prCount: totalPRs };
+    },
+    [activeWorkout, bestRecordMap, exercises, settings.hapticsEnabled, settings.restDefaultSeconds]
+  );
+
   const loadDemoData = useCallback(() => {
     const demo = createDemoData();
     setWorkouts(demo.workouts);
@@ -757,6 +974,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addProgressPhoto,
     deleteProgressPhoto,
     updateSettings,
+    saveVoiceParsedLog,
+    appendVoiceExercisesToActive,
     loadDemoData,
     clearAllData,
   };

@@ -32,7 +32,11 @@ function formatElapsed(sec: number): string {
   return `${`${m}`.padStart(2, '0')}:${`${s}`.padStart(2, '0')}`;
 }
 
-export const WorkoutScreen: React.FC = () => {
+interface WorkoutScreenProps {
+  onOpenVoice: () => void;
+}
+
+export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => {
   const {
     workouts,
     activeWorkout,
@@ -365,17 +369,30 @@ export const WorkoutScreen: React.FC = () => {
             })
           )}
 
-          <TouchableOpacity
-            style={styles.addExerciseBigBtn}
-            onPress={() => {
-              hapticTap(settings.hapticsEnabled);
-              setCreatingCustom(false);
-              setPickerVisible(true);
-            }}
-          >
-            <Ionicons name="add-circle" size={20} color={colors.blue} />
-            <Text style={styles.addExerciseBigText}>添加动作</Text>
-          </TouchableOpacity>
+          <View style={styles.activeBottomActions}>
+            <TouchableOpacity
+              style={styles.addExerciseBigBtn}
+              onPress={() => {
+                hapticTap(settings.hapticsEnabled);
+                setCreatingCustom(false);
+                setPickerVisible(true);
+              }}
+            >
+              <Ionicons name="add-circle" size={20} color={colors.blue} />
+              <Text style={styles.addExerciseBigText}>添加动作</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.voiceAppendBtn}
+              onPress={() => {
+                hapticTap(settings.hapticsEnabled);
+                onOpenVoice();
+              }}
+            >
+              <Ionicons name="mic" size={18} color={colors.indigo} />
+              <Text style={styles.voiceAppendText}>语音追加</Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
 
         {/* Exercise Picker Sheet Modal */}
@@ -576,6 +593,24 @@ export const WorkoutScreen: React.FC = () => {
             <Text style={styles.startHeroSub}>随时添加动作 · 自动触发组间休息通知与语音读秒</Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.voiceHeroCard}
+          activeOpacity={0.84}
+          onPress={() => {
+            hapticTap(settings.hapticsEnabled);
+            onOpenVoice();
+          }}
+        >
+          <View style={styles.voiceHeroIcon}>
+            <Ionicons name="mic" size={20} color={colors.indigo} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.voiceHeroTitle}>一句话中英语音快记</Text>
+            <Text style={styles.voiceHeroSub}>口述日期、动作和重量，自动分类归档</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.tertiaryLabel} />
         </TouchableOpacity>
 
         {/* Split Templates */}
@@ -1043,6 +1078,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   addExerciseBigBtn: {
+    flex: 1.3,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1057,6 +1093,52 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: colors.blue,
+  },
+  activeBottomActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  voiceAppendBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.indigoSoft,
+    paddingVertical: 15,
+    borderRadius: radii.lg,
+  },
+  voiceAppendText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.indigo,
+  },
+  voiceHeroCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: 15,
+    ...cardShadow,
+  },
+  voiceHeroIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.indigoSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceHeroTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.label,
+  },
+  voiceHeroSub: {
+    fontSize: 12,
+    color: colors.tertiaryLabel,
+    marginTop: 2,
   },
   // Modal styles
   modalRoot: {

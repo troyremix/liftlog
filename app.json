@@ -18,7 +18,9 @@
         "NSCameraUsageDescription": "LiftLog 需要使用相机拍摄身材打卡照片，所有照片仅保存在你的 iPhone 本地。",
         "NSPhotoLibraryUsageDescription": "LiftLog 需要访问相册以导入身材打卡照片，所有照片仅保存在你的 iPhone 本地。",
         "NSFaceIDUsageDescription": "LiftLog 使用面容 ID 保护你的私密身材相册。",
-        "NSMotionUsageDescription": "LiftLog 需要访问运动与健身活动权限，以读取 iPhone 硬件计步器的今日与近 7 天步数。"
+        "NSMotionUsageDescription": "LiftLog 需要访问运动与健身活动权限，以读取 iPhone 硬件计步器的今日与近 7 天步数。",
+        "NSMicrophoneUsageDescription": "LiftLog 需要使用麦克风进行中英文语音录入健身训练与体态数据。",
+        "NSSpeechRecognitionUsageDescription": "LiftLog 使用苹果语音识别将你的中文或英文口述自动转换为训练记录。"
       }
     },
     "android": {
@@ -49,6 +51,13 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "LiftLog 使用面容 ID 保护你的私密身材相册。"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "LiftLog 需要使用麦克风进行中英文语音录入健身训练与体态数据。",
+          "speechRecognitionPermission": "LiftLog 使用苹果语音识别将你的中文或英文口述自动转换为训练记录。"
         }
       ]
     ],
