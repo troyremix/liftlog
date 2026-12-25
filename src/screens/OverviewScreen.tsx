@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -114,6 +115,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
     <View style={styles.root}>
       <ScrollView
         contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -350,7 +352,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 148,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 120,
     gap: 14,
   },
   header: {

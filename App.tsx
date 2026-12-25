@@ -1,94 +1,130 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Animated,
-  LayoutChangeEvent,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  Tabs,
+  TabSelectedEvent,
+  TabSelectionRejectedEvent,
+  TabsBottomAccessoryEnvironment,
+} from 'react-native-screens';
 import { AppProvider, useApp } from './src/store/AppContext';
 import { OverviewScreen } from './src/screens/OverviewScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
 import { BodyMetricsScreen } from './src/screens/BodyMetricsScreen';
 import { ProgressVaultScreen } from './src/screens/ProgressVaultScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
-import { RestTimerBanner } from './src/components/RestTimerBanner';
+import { RestTimerAccessory, RestTimerBanner } from './src/components/RestTimerBanner';
 import { VoiceLoggerModal } from './src/components/VoiceLoggerModal';
 import { AmbientCanvas } from './src/components/AmbientCanvas';
-import { LiquidGlassGroup, LiquidGlassView } from './src/components/LiquidGlassSurface';
-import { ScalePressable } from './src/components/ScalePressable';
+import { LiquidGlassView } from './src/components/LiquidGlassSurface';
 import { hapticSelection, hapticTap } from './src/services/nativeServices';
 import { TabKey } from './src/types/models';
-import { colors, radii } from './src/theme/appleTheme';
+import { colors } from './src/theme/appleTheme';
 
-interface TabConfig {
+interface FallbackTabConfig {
   key: TabKey;
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   iconActive: keyof typeof Ionicons.glyphMap;
 }
 
-const TABS: TabConfig[] = [
-  { key: 'overview', label: '概览', icon: 'today-outline', iconActive: 'today' },
+const FALLBACK_TABS: FallbackTabConfig[] = [
+  { key: 'overview', label: '概览', icon: 'home-outline', iconActive: 'home' },
   { key: 'workout', label: '训练', icon: 'barbell-outline', iconActive: 'barbell' },
-  { key: 'body', label: '体态', icon: 'analytics-outline', iconActive: 'analytics' },
+  { key: 'body', label: '体态', icon: 'trending-up-outline', iconActive: 'trending-up' },
   { key: 'vault', label: '相册', icon: 'images-outline', iconActive: 'images' },
   { key: 'settings', label: '设置', icon: 'settings-outline', iconActive: 'settings' },
 ];
 
-const TAB_BAR_PADDING = 5;
+const IS_IOS = Platform.OS === 'ios';
+const IS_IOS_26_PLUS =
+  IS_IOS && parseInt(String(Platform.Version).split('.')[0], 10) >= 26;
 
 const MainShell: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabKey>('overview');
+  const [navState, setNavState] = useState<{
+    selectedScreenKey: TabKey;
+    provenance: number;
+  }>({
+    selectedScreenKey: 'overview',
+    provenance: 0,
+  });
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [tabBarInnerWidth, setTabBarInnerWidth] = useState(0);
 
   const insets = useSafeAreaInsets();
-  const { activeWorkout, settings } = useApp();
+  const { activeWorkout, restTimer, restRemainingSeconds, settings } = useApp();
 
-  const activeIdx = TABS.findIndex((t) => t.key === activeTab);
-  const indicatorX = useRef(new Animated.Value(0)).current;
-  const tabItemWidth = tabBarInnerWidth > 0 ? tabBarInnerWidth / TABS.length : 0;
+  const hasActiveRestTimer = Boolean(restTimer && restRemainingSeconds > 0);
 
-  useEffect(() => {
-    if (tabItemWidth <= 0) return;
-    Animated.spring(indicatorX, {
-      toValue: activeIdx * tabItemWidth,
-      useNativeDriver: true,
-      speed: 24,
-      bounciness: 6,
-    }).start();
-  }, [activeIdx, tabItemWidth, indicatorX]);
+  const workoutBadge = useMemo(() => {
+    if (!activeWorkout) return undefined;
+    let doneSets = 0;
+    for (const ex of activeWorkout.exercises) {
+      for (const s of ex.sets) {
+        if (s.completed) doneSets += 1;
+      }
+    }
+    return doneSets > 0 ? String(doneSets) : '练';
+  }, [activeWorkout]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((cur) => (cur === msg ? null : cur));
     }, 3200);
-  };
+  }, []);
 
-  const openVoice = () => {
+  const openVoice = useCallback(() => {
     hapticTap(settings.hapticsEnabled);
     setVoiceModalOpen(true);
-  };
+  }, [settings.hapticsEnabled]);
 
-  const onTabBarLayout = (e: LayoutChangeEvent) => {
-    const inner = Math.max(0, e.nativeEvent.layout.width - TAB_BAR_PADDING * 2);
-    if (inner !== tabBarInnerWidth) {
-      setTabBarInnerWidth(inner);
-      indicatorX.setValue(activeIdx * (inner / TABS.length));
-    }
-  };
+  const navigateToTab = useCallback((tab: TabKey) => {
+    setNavState((prev) => ({
+      selectedScreenKey: tab,
+      provenance: prev.provenance,
+    }));
+  }, []);
 
-  const renderScreen = () => {
-    switch (activeTab) {
+  const handleTabSelected = useCallback((event: NativeSyntheticEvent<TabSelectedEvent>) => {
+    const { selectedScreenKey, provenance } = event.nativeEvent;
+    setNavState({
+      selectedScreenKey: selectedScreenKey as TabKey,
+      provenance,
+    });
+  }, []);
+
+  const handleTabSelectionRejected = useCallback(
+    (event: NativeSyntheticEvent<TabSelectionRejectedEvent>) => {
+      const { selectedScreenKey, provenance } = event.nativeEvent;
+      setNavState({
+        selectedScreenKey: selectedScreenKey as TabKey,
+        provenance,
+      });
+    },
+    []
+  );
+
+  const renderBottomAccessory = useCallback(
+    (environment: TabsBottomAccessoryEnvironment) => (
+      <RestTimerAccessory environment={environment} />
+    ),
+    []
+  );
+
+  const renderFallbackScreen = () => {
+    switch (navState.selectedScreenKey) {
       case 'overview':
-        return <OverviewScreen onNavigateTab={setActiveTab} onOpenVoice={openVoice} />;
+        return <OverviewScreen onNavigateTab={navigateToTab} onOpenVoice={openVoice} />;
       case 'workout':
         return <WorkoutScreen onOpenVoice={openVoice} />;
       case 'body':
@@ -102,115 +138,197 @@ const MainShell: React.FC = () => {
 
   return (
     <View style={styles.appRoot}>
-      {/* Subtle luminous pearl-sky daylight backdrop for Liquid Glass refraction */}
+      <StatusBar style="dark" />
+      {/* Single shared pearl-sky daylight backdrop refracted by Apple's native Liquid Glass UITabBar */}
       <AmbientCanvas />
 
-      <SafeAreaView style={styles.safeRoot} edges={['top']}>
-        <StatusBar style="dark" />
-        <View style={styles.screenHost}>{renderScreen()}</View>
-
-        {/* Floating Liquid Glass Confirmation Toast */}
-        {toastMessage && (
-          <View style={[styles.toastWrap, { top: Math.max(insets.top + 8, 56) }]} pointerEvents="none">
-            <LiquidGlassView borderRadius={radii.pill} glassEffectStyle="regular" style={styles.toastGlass}>
-              <View style={styles.toastInner}>
-                <Ionicons name="checkmark-circle" size={17} color={colors.green} />
-                <Text style={styles.toastText}>{toastMessage}</Text>
-              </View>
-            </LiquidGlassView>
-          </View>
-        )}
-
-        <VoiceLoggerModal
-          visible={voiceModalOpen}
-          onClose={() => setVoiceModalOpen(false)}
-          onSaved={showToast}
-          onOpenSettings={() => {
-            setVoiceModalOpen(false);
-            setActiveTab('settings');
+      {IS_IOS ? (
+        /**
+         * 100% Genuine Apple UIKit `UITabBarController` via react-native-screens Fabric:
+         * - Authentic iOS 26 floating Liquid Glass tab bar with real finger press-and-drag sliding lens
+         * - Zero JS double-rendering or ghosting
+         * - Native SF Symbols & native iOS 26 `UITabAccessory` for active rest countdown
+         */
+        <Tabs.Host
+          navStateRequest={{
+            selectedScreenKey: navState.selectedScreenKey,
+            baseProvenance: navState.provenance,
           }}
-        />
+          colorScheme="light"
+          nativeContainerStyle={{ backgroundColor: 'transparent' }}
+          onTabSelected={handleTabSelected}
+          onTabSelectionRejected={handleTabSelectionRejected}
+          ios={{
+            tabBarTintColor: colors.blue,
+            tabBarMinimizeBehavior: 'never',
+            bottomAccessory: hasActiveRestTimer ? renderBottomAccessory : undefined,
+            bottomAccessoryHidden: !hasActiveRestTimer,
+          }}
+        >
+          <Tabs.Screen
+            screenKey="overview"
+            title="概览"
+            animation="none"
+            style={styles.nativeTabScreen}
+            ios={{
+              icon: { type: 'sfSymbol', name: 'house' },
+              selectedIcon: { type: 'sfSymbol', name: 'house.fill' },
+            }}
+          >
+            <SafeAreaView style={styles.safeTop} edges={['top']}>
+              <OverviewScreen onNavigateTab={navigateToTab} onOpenVoice={openVoice} />
+            </SafeAreaView>
+          </Tabs.Screen>
 
-        {/* iOS 26 Floating Liquid Glass Rest Island + Floating Capsule Dock */}
+          <Tabs.Screen
+            screenKey="workout"
+            title="训练"
+            badgeValue={workoutBadge}
+            animation="none"
+            style={styles.nativeTabScreen}
+            ios={{
+              icon: { type: 'sfSymbol', name: 'dumbbell' },
+              selectedIcon: { type: 'sfSymbol', name: 'dumbbell.fill' },
+            }}
+          >
+            <SafeAreaView style={styles.safeTop} edges={['top']}>
+              <WorkoutScreen onOpenVoice={openVoice} />
+            </SafeAreaView>
+          </Tabs.Screen>
+
+          <Tabs.Screen
+            screenKey="body"
+            title="体态"
+            animation="none"
+            style={styles.nativeTabScreen}
+            ios={{
+              icon: { type: 'sfSymbol', name: 'chart.line.uptrend.xyaxis' },
+              selectedIcon: { type: 'sfSymbol', name: 'chart.line.uptrend.xyaxis' },
+            }}
+          >
+            <SafeAreaView style={styles.safeTop} edges={['top']}>
+              <BodyMetricsScreen onOpenVoice={openVoice} />
+            </SafeAreaView>
+          </Tabs.Screen>
+
+          <Tabs.Screen
+            screenKey="vault"
+            title="相册"
+            animation="none"
+            style={styles.nativeTabScreen}
+            ios={{
+              icon: { type: 'sfSymbol', name: 'photo.stack' },
+              selectedIcon: { type: 'sfSymbol', name: 'photo.stack.fill' },
+            }}
+          >
+            <SafeAreaView style={styles.safeTop} edges={['top']}>
+              <ProgressVaultScreen />
+            </SafeAreaView>
+          </Tabs.Screen>
+
+          <Tabs.Screen
+            screenKey="settings"
+            title="设置"
+            animation="none"
+            style={styles.nativeTabScreen}
+            ios={{
+              icon: { type: 'sfSymbol', name: 'gearshape' },
+              selectedIcon: { type: 'sfSymbol', name: 'gearshape.fill' },
+            }}
+          >
+            <SafeAreaView style={styles.safeTop} edges={['top']}>
+              <SettingsScreen />
+            </SafeAreaView>
+          </Tabs.Screen>
+        </Tabs.Host>
+      ) : (
+        <SafeAreaView style={styles.safeTop} edges={['top']}>
+          <View style={styles.screenHost}>{renderFallbackScreen()}</View>
+          <View
+            style={[
+              styles.fallbackBottomDock,
+              { paddingBottom: Math.max(insets.bottom + 6, 12) },
+            ]}
+            pointerEvents="box-none"
+          >
+            <RestTimerBanner />
+            <View style={styles.fallbackTabBar}>
+              {FALLBACK_TABS.map((t) => {
+                const focused = navState.selectedScreenKey === t.key;
+                return (
+                  <Pressable
+                    key={t.key}
+                    style={styles.fallbackTabItem}
+                    onPress={() => {
+                      if (!focused) {
+                        hapticSelection(settings.hapticsEnabled);
+                        navigateToTab(t.key);
+                      }
+                    }}
+                  >
+                    <Ionicons
+                      name={focused ? t.iconActive : t.icon}
+                      size={21}
+                      color={focused ? colors.blue : colors.secondaryLabel}
+                    />
+                    <Text
+                      style={[
+                        styles.fallbackTabLabel,
+                        focused && styles.fallbackTabLabelFocused,
+                      ]}
+                    >
+                      {t.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </SafeAreaView>
+      )}
+
+      {/* Fallback floating Rest Timer banner for iOS < 26 where UITabAccessory does not exist */}
+      {IS_IOS && !IS_IOS_26_PLUS && hasActiveRestTimer && (
         <View
           style={[
-            styles.bottomDock,
-            { paddingBottom: Math.max(insets.bottom + 4, 14) },
+            styles.legacyIosRestWrap,
+            { bottom: Math.max(insets.bottom + 62, 76) },
           ]}
           pointerEvents="box-none"
         >
           <RestTimerBanner />
-
-          <LiquidGlassGroup spacing={10} style={styles.dockRow}>
-            {/* Floating Pill Tab Bar */}
-            <LiquidGlassView
-              borderRadius={radii.pill}
-              glassEffectStyle="regular"
-              isInteractive
-              style={styles.tabPillGlass}
-            >
-              <View style={styles.tabPillInner} onLayout={onTabBarLayout}>
-                {tabItemWidth > 0 && (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      styles.slidingIndicator,
-                      {
-                        width: tabItemWidth,
-                        transform: [{ translateX: indicatorX }],
-                      },
-                    ]}
-                  />
-                )}
-                {TABS.map((t) => {
-                  const focused = activeTab === t.key;
-                  const showDot = t.key === 'workout' && Boolean(activeWorkout);
-                  return (
-                    <TouchableOpacity
-                      key={t.key}
-                      style={styles.tabItem}
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        if (!focused) {
-                          hapticSelection(settings.hapticsEnabled);
-                          setActiveTab(t.key);
-                        }
-                      }}
-                    >
-                      <View style={styles.tabIconWrap}>
-                        <Ionicons
-                          name={focused ? t.iconActive : t.icon}
-                          size={21}
-                          color={focused ? colors.blue : colors.secondaryLabel}
-                        />
-                        {showDot && <View style={styles.activeDot} />}
-                      </View>
-                      <Text style={[styles.tabLabel, focused && styles.tabLabelFocused]}>
-                        {t.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </LiquidGlassView>
-
-            {/* Detached Circular Liquid Glass Voice FAB */}
-            <ScalePressable onPress={openVoice} scaleTo={0.92}>
-              <LiquidGlassView
-                borderRadius={29}
-                glassEffectStyle="regular"
-                tintColor="rgba(0, 122, 255, 0.14)"
-                isInteractive
-                style={styles.voiceFabGlass}
-              >
-                <View style={styles.voiceFabInner}>
-                  <Ionicons name="mic" size={23} color={colors.blue} />
-                </View>
-              </LiquidGlassView>
-            </ScalePressable>
-          </LiquidGlassGroup>
         </View>
-      </SafeAreaView>
+      )}
+
+      {/* Non-interactive Liquid Glass Confirmation Toast */}
+      {toastMessage && (
+        <View
+          style={[styles.toastWrap, { top: Math.max(insets.top + 8, 56) }]}
+          pointerEvents="none"
+        >
+          <LiquidGlassView
+            borderRadius={22}
+            glassEffectStyle="regular"
+            isInteractive={false}
+            style={styles.toastGlass}
+          >
+            <View style={styles.toastInner}>
+              <Ionicons name="checkmark-circle" size={17} color={colors.green} />
+              <Text style={styles.toastText}>{toastMessage}</Text>
+            </View>
+          </LiquidGlassView>
+        </View>
+      )}
+
+      <VoiceLoggerModal
+        visible={voiceModalOpen}
+        onClose={() => setVoiceModalOpen(false)}
+        onSaved={showToast}
+        onOpenSettings={() => {
+          setVoiceModalOpen(false);
+          navigateToTab('settings');
+        }}
+      />
     </View>
   );
 };
@@ -230,7 +348,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  safeRoot: {
+  nativeTabScreen: {
+    backgroundColor: 'transparent',
+  },
+  safeTop: {
     flex: 1,
     backgroundColor: 'transparent',
   },
@@ -259,74 +380,42 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  bottomDock: {
+  legacyIosRestWrap: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    zIndex: 40,
+  },
+  fallbackBottomDock: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
     paddingHorizontal: 14,
   },
-  dockRow: {
+  fallbackTabBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-  },
-  tabPillGlass: {
-    flex: 1,
     height: 60,
-  },
-  tabPillInner: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: TAB_BAR_PADDING,
-    position: 'relative',
-  },
-  slidingIndicator: {
-    position: 'absolute',
-    left: TAB_BAR_PADDING,
-    top: TAB_BAR_PADDING,
-    bottom: TAB_BAR_PADDING,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(0, 122, 255, 0.11)',
+    borderRadius: 30,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 122, 255, 0.14)',
+    borderColor: colors.separator,
+    paddingHorizontal: 6,
   },
-  tabItem: {
+  fallbackTabItem: {
     flex: 1,
-    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
   },
-  tabIconWrap: {
-    position: 'relative',
-  },
-  activeDot: {
-    position: 'absolute',
-    top: -1,
-    right: -6,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.green,
-  },
-  tabLabel: {
+  fallbackTabLabel: {
     fontSize: 10,
     fontWeight: '600',
     color: colors.secondaryLabel,
   },
-  tabLabelFocused: {
+  fallbackTabLabelFocused: {
     color: colors.blue,
     fontWeight: '700',
-  },
-  voiceFabGlass: {
-    width: 58,
-    height: 58,
-  },
-  voiceFabInner: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

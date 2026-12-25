@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -130,7 +131,11 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        showsVerticalScrollIndicator={false}
+      >
         <Text style={styles.largeTitle}>设置与提醒</Text>
 
         {/* Section 0: AI Voice Engine Configuration */}
@@ -515,8 +520,8 @@ export const SettingsScreen: React.FC = () => {
                 </Text>
                 <Text style={styles.rowSub}>
                   {liquidGlassActive
-                    ? '当前设备已启用硬件实时光学折射与悬浮胶囊融合'
-                    : '在 iOS 26+ 设备运行独立安装包时自动激活真·液态玻璃'}
+                    ? '已启用苹果官方原生 UITabBarController + UIGlassEffect（支持底部滑动切换与实时折射）'
+                    : '在 iOS 26+ 设备运行原生客户端时自动激活真·液态玻璃'}
                 </Text>
               </View>
             </View>
@@ -598,7 +603,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 148,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 120,
   },
   largeTitle: {
     fontSize: 34,

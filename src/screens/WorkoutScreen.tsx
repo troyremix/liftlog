@@ -185,7 +185,7 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
       >
         {/* Floating Translucent Liquid Glass Session Top Bar */}
         <View style={styles.sessionTopWrap}>
-          <LiquidGlassView borderRadius={radii.pill} glassEffectStyle="regular" elevated={false}>
+          <LiquidGlassView borderRadius={26} glassEffectStyle="regular" isInteractive={false} elevated={false}>
             <View style={styles.sessionTopBar}>
               <TouchableOpacity onPress={handleDiscard} style={styles.discardBtn}>
                 <Text style={styles.discardBtnText}>放弃</Text>
@@ -211,6 +211,7 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
 
         <ScrollView
           contentContainerStyle={styles.activeScroll}
+          contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -581,7 +582,11 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
   // --- IDLE WORKOUT HUB ---
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.hubContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.hubContent}
+        contentInsetAdjustmentBehavior="automatic"
+        showsVerticalScrollIndicator={false}
+      >
         <Text style={styles.largeTitle}>力量训练</Text>
 
         <ScalePressable
@@ -725,7 +730,7 @@ const styles = StyleSheet.create({
   hubContent: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 148,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 120,
     gap: 14,
   },
   largeTitle: {
@@ -907,7 +912,7 @@ const styles = StyleSheet.create({
   },
   activeScroll: {
     padding: 16,
-    paddingBottom: 170,
+    paddingBottom: Platform.OS === 'ios' ? 120 : 160,
     gap: 14,
   },
   sessionTitleInput: {

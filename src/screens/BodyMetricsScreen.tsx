@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,8 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { estimateOneRM, useApp } from '../store/AppContext';
 import { AppleLineChart, ChartPoint } from '../components/AppleLineChart';
 import { StepRingCard } from '../components/StepRingCard';
-import { LiquidGlassView } from '../components/LiquidGlassSurface';
-import { ScalePressable } from '../components/ScalePressable';
+import { LiquidGlassGroup, LiquidGlassView } from '../components/LiquidGlassSurface';
 import {
   fetchPedometerSnapshot,
   hapticTap,
@@ -234,24 +234,49 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.headerRow}>
           <Text style={styles.largeTitle}>体态与力量</Text>
-          <ScalePressable scaleTo={0.95} onPress={openAddModal}>
-            <LiquidGlassView
-              borderRadius={radii.pill}
-              glassEffectStyle="regular"
-              tintColor="rgba(0, 122, 255, 0.12)"
-              isInteractive
-              elevated={false}
-              style={styles.addGlassPill}
+          <LiquidGlassGroup spacing={8} style={styles.headerActions}>
+            <Pressable
+              onPress={() => {
+                hapticTap(settings.hapticsEnabled);
+                onOpenVoice();
+              }}
+              hitSlop={6}
             >
-              <View style={styles.addGlassInner}>
-                <Ionicons name="add" size={17} color={colors.blue} />
-                <Text style={styles.addGlassText}>记录</Text>
-              </View>
-            </LiquidGlassView>
-          </ScalePressable>
+              <LiquidGlassView
+                borderRadius={20}
+                glassEffectStyle="regular"
+                isInteractive
+                elevated={false}
+                style={styles.voiceIconGlass}
+              >
+                <View style={styles.voiceIconInner}>
+                  <Ionicons name="mic" size={18} color={colors.blue} />
+                </View>
+              </LiquidGlassView>
+            </Pressable>
+            <Pressable onPress={openAddModal} hitSlop={6}>
+              <LiquidGlassView
+                borderRadius={20}
+                glassEffectStyle="regular"
+                tintColor="rgba(0, 122, 255, 0.12)"
+                isInteractive
+                elevated={false}
+                style={styles.addGlassPill}
+              >
+                <View style={styles.addGlassInner}>
+                  <Ionicons name="add" size={17} color={colors.blue} />
+                  <Text style={styles.addGlassText}>记录</Text>
+                </View>
+              </LiquidGlassView>
+            </Pressable>
+          </LiquidGlassGroup>
         </View>
 
         {/* Authentic iOS Segmented Control */}
@@ -545,7 +570,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 148,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 120,
     gap: 14,
   },
   headerRow: {
@@ -553,15 +578,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   largeTitle: {
     fontSize: 34,
     fontWeight: '800',
     color: colors.label,
     letterSpacing: -0.9,
   },
+  voiceIconGlass: {
+    width: 38,
+    height: 38,
+  },
+  voiceIconInner: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   addGlassPill: {
-    borderWidth: 1,
-    borderColor: 'rgba(0, 122, 255, 0.16)',
+    height: 38,
+    justifyContent: 'center',
   },
   addGlassInner: {
     flexDirection: 'row',

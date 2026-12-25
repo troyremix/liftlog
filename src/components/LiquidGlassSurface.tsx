@@ -85,17 +85,16 @@ export const LiquidGlassView: React.FC<LiquidGlassViewProps> = ({
 
   if (nativeReady && pkg?.GlassView) {
     const NativeGlass = pkg.GlassView;
+    // Clamp giant pill constants (e.g. 999) so UIKit's UICornerRadius + UIGlassEffect
+    // keeps clean capsule geometry, and never clip or double-shadow native UIGlassEffect.
+    const safeRadius = borderRadius > 60 ? 28 : borderRadius;
     return (
       <NativeGlass
         glassEffectStyle={glassEffectStyle}
         tintColor={tintColor}
         isInteractive={isInteractive}
         colorScheme="light"
-        style={[
-          { borderRadius, overflow: 'hidden' },
-          elevated && floatingShadow,
-          style,
-        ]}
+        style={[{ borderRadius: safeRadius }, style]}
       >
         {children}
       </NativeGlass>

@@ -4,6 +4,7 @@ import {
   AppState,
   Image,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -186,7 +187,7 @@ export const ProgressVaultScreen: React.FC = () => {
         <LiquidGlassView
           borderRadius={30}
           glassEffectStyle="regular"
-          tintColor="rgba(255, 255, 255, 0.72)"
+          isInteractive={false}
           style={styles.lockGlass}
         >
           <View style={styles.lockCard}>
@@ -213,7 +214,11 @@ export const ProgressVaultScreen: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="automatic"
+        showsVerticalScrollIndicator={false}
+      >
         {/* Header */}
         <View style={styles.headerRow}>
           <Text style={styles.largeTitle}>身材相册</Text>
@@ -602,7 +607,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 148,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 120,
     gap: 14,
   },
   headerRow: {
