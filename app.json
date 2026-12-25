@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "LiftLog",
+    "slug": "liftlog",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F2F2F7"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.liftlog.fitness",
+      "infoPlist": {
+        "NSCameraUsageDescription": "LiftLog 需要使用相机拍摄身材打卡照片，所有照片仅保存在你的 iPhone 本地。",
+        "NSPhotoLibraryUsageDescription": "LiftLog 需要访问相册以导入身材打卡照片，所有照片仅保存在你的 iPhone 本地。",
+        "NSFaceIDUsageDescription": "LiftLog 使用面容 ID 保护你的私密身材相册。",
+        "NSMotionUsageDescription": "LiftLog 需要访问运动与健身活动权限，以读取 iPhone 硬件计步器的今日与近 7 天步数。"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F2F2F7",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#007AFF",
+          "enableRemoteNotifications": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "LiftLog 需要访问相册以导入身材打卡照片，所有照片仅保存在本机。",
+          "cameraPermission": "LiftLog 需要使用相机拍摄身材打卡照片，所有照片仅保存在本机。"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "LiftLog 使用面容 ID 保护你的私密身材相册。"
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

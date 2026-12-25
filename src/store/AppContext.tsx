@@ -1,0 +1,771 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import {
+  ActiveRestTimer,
+  BodyMetricEntry,
+  ExerciseDefinition,
+  MuscleGroup,
+  PhotoTag,
+  ProgressPhoto,
+  ReminderSettings,
+  WorkoutExerciseEntry,
+  WorkoutSession,
+  WorkoutSet,
+  WorkoutTemplate,
+} from '../types/models';
+import { createDemoData, DEFAULT_EXERCISES, DEFAULT_SETTINGS } from '../data/defaultExercises';
+import {
+  cancelScheduledNotification,
+  deletePersistedPhoto,
+  hapticCountdownTick,
+  hapticPRCelebration,
+  hapticRestComplete,
+  hapticSetComplete,
+  scheduleRestNotification,
+  speakText,
+  stopSpeech,
+  syncWeeklyTrainingReminders,
+} from '../services/nativeServices';
+
+const STORAGE_KEYS = {
+  WORKOUTS: 'liftlog_workouts_v1',
+  ACTIVE_WORKOUT: 'liftlog_active_workout_v1',
+  EXERCISES: 'liftlog_exercises_v1',
+  BODY_METRICS: 'liftlog_body_metrics_v1',
+  PHOTOS: 'liftlog_photos_v1',
+  SETTINGS: 'liftlog_settings_v1',
+};
+
+export function estimateOneRM(weightKg: number, reps: number): number {
+  if (weightKg <= 0 || reps <= 0) return 0;
+  if (reps === 1) return Math.round(weightKg * 10) / 10;
+  return Math.round(weightKg * (1 + reps / 30) * 10) / 10;
+}
+
+export interface ExerciseBestRecord {
+  maxWeight: number;
+  maxOneRM: number;
+  bestSetLabel: string;
+}
+
+interface AppContextValue {
+  hydrated: boolean;
+  workouts: WorkoutSession[];
+  activeWorkout: WorkoutSession | null;
+  exercises: ExerciseDefinition[];
+  bodyMetrics: BodyMetricEntry[];
+  photos: ProgressPhoto[];
+  settings: ReminderSettings;
+
+  // Rest timer state
+  restTimer: ActiveRestTimer | null;
+  restRemainingSeconds: number;
+  startRestTimer: (seconds: number, exerciseName: string) => Promise<void>;
+  adjustRestTimer: (deltaSeconds: number) => Promise<void>;
+  cancelRestTimer: () => Promise<void>;
+
+  // Workout actions
+  startEmptyWorkout: (title?: string) => void;
+  startTemplateWorkout: (template: WorkoutTemplate) => void;
+  updateActiveWorkoutTitle: (title: string) => void;
+  addExerciseToActiveWorkout: (exercise: ExerciseDefinition) => void;
+  removeExerciseFromActiveWorkout: (entryId: string) => void;
+  updateExerciseRestSeconds: (entryId: string, seconds: number) => void;
+  addSetToExercise: (entryId: string) => void;
+  removeSetFromExercise: (entryId: string, setId: string) => void;
+  updateSetValues: (entryId: string, setId: string, patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps'>>) => void;
+  toggleSetCompleted: (entryId: string, setId: string) => { isPR: boolean; completed: boolean };
+  finishActiveWorkout: (notes?: string) => WorkoutSession | null;
+  discardActiveWorkout: () => void;
+  deleteWorkoutSession: (workoutId: string) => void;
+
+  // Exercise library
+  addCustomExercise: (name: string, muscleGroup: MuscleGroup, defaultRestSeconds: number) => ExerciseDefinition;
+  getExerciseBestRecord: (exerciseId: string) => ExerciseBestRecord | null;
+
+  // Body metrics
+  addBodyMetric: (entry: Omit<BodyMetricEntry, 'id' | 'recordedAt'>) => void;
+  deleteBodyMetric: (id: string) => void;
+
+  // Photos vault
+  addProgressPhoto: (payload: { uri: string; weightKg?: number; tag: PhotoTag; note?: string }) => void;
+  deleteProgressPhoto: (id: string) => void;
+
+  // Settings
+  updateSettings: (patch: Partial<ReminderSettings>) => Promise<{ permissionDenied?: boolean }>;
+
+  // Demo & Reset
+  loadDemoData: () => void;
+  clearAllData: () => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+const makeId = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+function summarizeWorkout(session: WorkoutSession): { totalVolumeKg: number; totalSets: number; prCount: number } {
+  let totalVolumeKg = 0;
+  let totalSets = 0;
+  let prCount = 0;
+  for (const ex of session.exercises) {
+    for (const s of ex.sets) {
+      if (s.completed) {
+        totalSets += 1;
+        totalVolumeKg += Math.round(s.weightKg * s.reps * 10) / 10;
+        if (s.isPR) prCount += 1;
+      }
+    }
+  }
+  return { totalVolumeKg: Math.round(totalVolumeKg), totalSets, prCount };
+}
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [hydrated, setHydrated] = useState(false);
+  const [workouts, setWorkouts] = useState<WorkoutSession[]>([]);
+  const [activeWorkout, setActiveWorkout] = useState<WorkoutSession | null>(null);
+  const [exercises, setExercises] = useState<ExerciseDefinition[]>(DEFAULT_EXERCISES);
+  const [bodyMetrics, setBodyMetrics] = useState<BodyMetricEntry[]>([]);
+  const [photos, setPhotos] = useState<ProgressPhoto[]>([]);
+  const [settings, setSettings] = useState<ReminderSettings>(DEFAULT_SETTINGS);
+
+  const [restTimer, setRestTimer] = useState<ActiveRestTimer | null>(null);
+  const [restRemainingSeconds, setRestRemainingSeconds] = useState(0);
+  const lastSpokenSecondRef = useRef<number | null>(null);
+  const completedTimerStartedAtRef = useRef<number | null>(null);
+
+  // Hydrate persisted state from AsyncStorage
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const pairs = await AsyncStorage.multiGet(Object.values(STORAGE_KEYS));
+        const map = new Map(pairs);
+        if (!mounted) return;
+
+        const wRaw = map.get(STORAGE_KEYS.WORKOUTS);
+        if (wRaw) setWorkouts(JSON.parse(wRaw));
+
+        const awRaw = map.get(STORAGE_KEYS.ACTIVE_WORKOUT);
+        if (awRaw) setActiveWorkout(JSON.parse(awRaw));
+
+        const exRaw = map.get(STORAGE_KEYS.EXERCISES);
+        if (exRaw) {
+          const parsed: ExerciseDefinition[] = JSON.parse(exRaw);
+          if (Array.isArray(parsed) && parsed.length > 0) setExercises(parsed);
+        }
+
+        const bmRaw = map.get(STORAGE_KEYS.BODY_METRICS);
+        if (bmRaw) setBodyMetrics(JSON.parse(bmRaw));
+
+        const phRaw = map.get(STORAGE_KEYS.PHOTOS);
+        if (phRaw) setPhotos(JSON.parse(phRaw));
+
+        const stRaw = map.get(STORAGE_KEYS.SETTINGS);
+        if (stRaw) {
+          setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(stRaw) });
+        }
+      } catch {
+        // start with defaults if storage read fails
+      } finally {
+        if (mounted) setHydrated(true);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Persist slices when updated post-hydration
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEYS.WORKOUTS, JSON.stringify(workouts)).catch(() => {});
+  }, [workouts, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (activeWorkout) {
+      AsyncStorage.setItem(STORAGE_KEYS.ACTIVE_WORKOUT, JSON.stringify(activeWorkout)).catch(() => {});
+    } else {
+      AsyncStorage.removeItem(STORAGE_KEYS.ACTIVE_WORKOUT).catch(() => {});
+    }
+  }, [activeWorkout, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEYS.EXERCISES, JSON.stringify(exercises)).catch(() => {});
+  }, [exercises, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEYS.BODY_METRICS, JSON.stringify(bodyMetrics)).catch(() => {});
+  }, [bodyMetrics, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEYS.PHOTOS, JSON.stringify(photos)).catch(() => {});
+  }, [photos, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings)).catch(() => {});
+  }, [settings, hydrated]);
+
+  // Keep screen awake during active workout if enabled
+  useEffect(() => {
+    if (activeWorkout && settings.keepAwake) {
+      activateKeepAwakeAsync('liftlog-workout').catch(() => {});
+      return () => {
+        deactivateKeepAwake('liftlog-workout').catch(() => {});
+      };
+    }
+    return undefined;
+  }, [Boolean(activeWorkout), settings.keepAwake]);
+
+  // Global timestamp-based Rest Timer loop (stays exact across app backgrounding!)
+  useEffect(() => {
+    if (!restTimer) {
+      setRestRemainingSeconds(0);
+      lastSpokenSecondRef.current = null;
+      return;
+    }
+
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((restTimer.endsAt - Date.now()) / 1000));
+      setRestRemainingSeconds(rem);
+
+      if (rem > 0 && rem <= 3 && lastSpokenSecondRef.current !== rem) {
+        lastSpokenSecondRef.current = rem;
+        if (AppState.currentState === 'active') {
+          hapticCountdownTick(settings.hapticsEnabled);
+          if (settings.voiceCountdown) {
+            speakText(`${rem}`);
+          }
+        }
+      }
+
+      if (rem <= 0 && completedTimerStartedAtRef.current !== restTimer.startedAt) {
+        completedTimerStartedAtRef.current = restTimer.startedAt;
+        if (AppState.currentState === 'active') {
+          hapticRestComplete(settings.hapticsEnabled);
+          if (settings.voiceCountdown) {
+            speakText('休息结束，开始下一组');
+          }
+        }
+        setRestTimer(null);
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 250);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') tick();
+    });
+
+    return () => {
+      clearInterval(interval);
+      appSub.remove();
+    };
+  }, [restTimer, settings.hapticsEnabled, settings.voiceCountdown]);
+
+  const startRestTimer = useCallback(
+    async (seconds: number, exerciseName: string) => {
+      const safeSecs = Math.max(5, Math.round(seconds));
+      const now = Date.now();
+      const prevNotif = restTimer?.notificationId;
+      lastSpokenSecondRef.current = null;
+      completedTimerStartedAtRef.current = null;
+      const notificationId = await scheduleRestNotification(safeSecs, exerciseName, prevNotif);
+      setRestTimer({
+        startedAt: now,
+        endsAt: now + safeSecs * 1000,
+        totalSeconds: safeSecs,
+        exerciseName,
+        notificationId,
+      });
+      setRestRemainingSeconds(safeSecs);
+    },
+    [restTimer?.notificationId]
+  );
+
+  const adjustRestTimer = useCallback(
+    async (deltaSeconds: number) => {
+      if (!restTimer) return;
+      const currentRem = Math.max(0, Math.ceil((restTimer.endsAt - Date.now()) / 1000));
+      const nextRem = Math.max(5, currentRem + deltaSeconds);
+      const nextTotal = Math.max(restTimer.totalSeconds, nextRem);
+      lastSpokenSecondRef.current = null;
+      const notificationId = await scheduleRestNotification(
+        nextRem,
+        restTimer.exerciseName,
+        restTimer.notificationId
+      );
+      setRestTimer({
+        ...restTimer,
+        endsAt: Date.now() + nextRem * 1000,
+        totalSeconds: nextTotal,
+        notificationId,
+      });
+      setRestRemainingSeconds(nextRem);
+    },
+    [restTimer]
+  );
+
+  const cancelRestTimer = useCallback(async () => {
+    stopSpeech();
+    if (restTimer?.notificationId) {
+      await cancelScheduledNotification(restTimer.notificationId);
+    }
+    setRestTimer(null);
+    setRestRemainingSeconds(0);
+  }, [restTimer?.notificationId]);
+
+  // Historical best records per exerciseId
+  const bestRecordMap = useMemo(() => {
+    const map = new Map<string, ExerciseBestRecord>();
+    for (const w of workouts) {
+      for (const ex of w.exercises) {
+        for (const s of ex.sets) {
+          if (!s.completed || s.weightKg <= 0 || s.reps <= 0) continue;
+          const orm = estimateOneRM(s.weightKg, s.reps);
+          const cur = map.get(ex.exerciseId);
+          if (!cur || orm > cur.maxOneRM || (orm === cur.maxOneRM && s.weightKg > cur.maxWeight)) {
+            map.set(ex.exerciseId, {
+              maxWeight: Math.max(cur?.maxWeight ?? 0, s.weightKg),
+              maxOneRM: orm,
+              bestSetLabel: `${s.weightKg}kg × ${s.reps}`,
+            });
+          } else if (s.weightKg > cur.maxWeight) {
+            map.set(ex.exerciseId, {
+              ...cur,
+              maxWeight: s.weightKg,
+            });
+          }
+        }
+      }
+    }
+    return map;
+  }, [workouts]);
+
+  const getExerciseBestRecord = useCallback(
+    (exerciseId: string): ExerciseBestRecord | null => bestRecordMap.get(exerciseId) ?? null,
+    [bestRecordMap]
+  );
+
+  // Get last session's sets for smart prefill
+  const getLastSetsForExercise = useCallback(
+    (exerciseId: string): WorkoutSet[] => {
+      for (const w of workouts) {
+        const found = w.exercises.find((e) => e.exerciseId === exerciseId);
+        if (found && found.sets.length > 0) {
+          return found.sets.slice(0, 4).map((s) => ({
+            id: makeId('set'),
+            weightKg: s.weightKg,
+            reps: s.reps,
+            completed: false,
+          }));
+        }
+      }
+      return [
+        { id: makeId('set'), weightKg: 40, reps: 10, completed: false },
+        { id: makeId('set'), weightKg: 40, reps: 10, completed: false },
+        { id: makeId('set'), weightKg: 40, reps: 10, completed: false },
+      ];
+    },
+    [workouts]
+  );
+
+  const startEmptyWorkout = useCallback((title?: string) => {
+    const now = new Date();
+    const defaultTitle = title || `${now.getMonth() + 1}月${now.getDate()}日 力量训练`;
+    setActiveWorkout({
+      id: makeId('wo'),
+      title: defaultTitle,
+      startedAt: now.toISOString(),
+      durationSeconds: 0,
+      totalVolumeKg: 0,
+      totalSets: 0,
+      prCount: 0,
+      exercises: [],
+    });
+  }, []);
+
+  const startTemplateWorkout = useCallback(
+    (template: WorkoutTemplate) => {
+      const now = new Date();
+      const entries: WorkoutExerciseEntry[] = template.exerciseIds
+        .map((exId) => exercises.find((e) => e.id === exId))
+        .filter((e): e is ExerciseDefinition => Boolean(e))
+        .map((ex) => ({
+          id: makeId('we'),
+          exerciseId: ex.id,
+          exerciseName: ex.name,
+          muscleGroup: ex.muscleGroup,
+          restSeconds: ex.defaultRestSeconds || settings.restDefaultSeconds,
+          sets: getLastSetsForExercise(ex.id),
+        }));
+
+      setActiveWorkout({
+        id: makeId('wo'),
+        title: template.name,
+        startedAt: now.toISOString(),
+        durationSeconds: 0,
+        totalVolumeKg: 0,
+        totalSets: 0,
+        prCount: 0,
+        exercises: entries,
+      });
+    },
+    [exercises, getLastSetsForExercise, settings.restDefaultSeconds]
+  );
+
+  const updateActiveWorkoutTitle = useCallback((title: string) => {
+    setActiveWorkout((prev) => (prev ? { ...prev, title } : prev));
+  }, []);
+
+  const addExerciseToActiveWorkout = useCallback(
+    (exercise: ExerciseDefinition) => {
+      setActiveWorkout((prev) => {
+        if (!prev) return prev;
+        const entry: WorkoutExerciseEntry = {
+          id: makeId('we'),
+          exerciseId: exercise.id,
+          exerciseName: exercise.name,
+          muscleGroup: exercise.muscleGroup,
+          restSeconds: exercise.defaultRestSeconds || settings.restDefaultSeconds,
+          sets: getLastSetsForExercise(exercise.id),
+        };
+        return { ...prev, exercises: [...prev.exercises, entry] };
+      });
+    },
+    [getLastSetsForExercise, settings.restDefaultSeconds]
+  );
+
+  const removeExerciseFromActiveWorkout = useCallback((entryId: string) => {
+    setActiveWorkout((prev) => {
+      if (!prev) return prev;
+      return { ...prev, exercises: prev.exercises.filter((e) => e.id !== entryId) };
+    });
+  }, []);
+
+  const updateExerciseRestSeconds = useCallback((entryId: string, seconds: number) => {
+    setActiveWorkout((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        exercises: prev.exercises.map((e) => (e.id === entryId ? { ...e, restSeconds: seconds } : e)),
+      };
+    });
+  }, []);
+
+  const addSetToExercise = useCallback((entryId: string) => {
+    setActiveWorkout((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        exercises: prev.exercises.map((e) => {
+          if (e.id !== entryId) return e;
+          const last = e.sets[e.sets.length - 1];
+          const nextSet: WorkoutSet = {
+            id: makeId('set'),
+            weightKg: last ? last.weightKg : 40,
+            reps: last ? last.reps : 10,
+            completed: false,
+          };
+          return { ...e, sets: [...e.sets, nextSet] };
+        }),
+      };
+    });
+  }, []);
+
+  const removeSetFromExercise = useCallback((entryId: string, setId: string) => {
+    setActiveWorkout((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        exercises: prev.exercises.map((e) => {
+          if (e.id !== entryId) return e;
+          return { ...e, sets: e.sets.filter((s) => s.id !== setId) };
+        }),
+      };
+    });
+  }, []);
+
+  const updateSetValues = useCallback(
+    (entryId: string, setId: string, patch: Partial<Pick<WorkoutSet, 'weightKg' | 'reps'>>) => {
+      setActiveWorkout((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          exercises: prev.exercises.map((e) => {
+            if (e.id !== entryId) return e;
+            return {
+              ...e,
+              sets: e.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)),
+            };
+          }),
+        };
+      });
+    },
+    []
+  );
+
+  const toggleSetCompleted = useCallback(
+    (entryId: string, setId: string): { isPR: boolean; completed: boolean } => {
+      let result = { isPR: false, completed: false };
+      let triggerRest: { seconds: number; name: string } | null = null;
+
+      setActiveWorkout((prev) => {
+        if (!prev) return prev;
+        const targetEntry = prev.exercises.find((e) => e.id === entryId);
+        if (!targetEntry) return prev;
+        const targetSet = targetEntry.sets.find((s) => s.id === setId);
+        if (!targetSet) return prev;
+
+        const nextCompleted = !targetSet.completed;
+        let isPR = false;
+
+        if (nextCompleted && targetSet.weightKg > 0 && targetSet.reps > 0) {
+          const histBest = bestRecordMap.get(targetEntry.exerciseId);
+          const thisORM = estimateOneRM(targetSet.weightKg, targetSet.reps);
+          // Compare against historical best AND earlier completed sets in current session
+          let sessionBestORM = histBest?.maxOneRM ?? 0;
+          for (const s of targetEntry.sets) {
+            if (s.id !== setId && s.completed) {
+              sessionBestORM = Math.max(sessionBestORM, estimateOneRM(s.weightKg, s.reps));
+            }
+          }
+          if (histBest && thisORM > sessionBestORM) {
+            isPR = true;
+          }
+          triggerRest = {
+            seconds: targetEntry.restSeconds || settings.restDefaultSeconds,
+            name: targetEntry.exerciseName,
+          };
+        }
+
+        result = { isPR, completed: nextCompleted };
+
+        return {
+          ...prev,
+          exercises: prev.exercises.map((e) => {
+            if (e.id !== entryId) return e;
+            return {
+              ...e,
+              sets: e.sets.map((s) =>
+                s.id === setId
+                  ? {
+                      ...s,
+                      completed: nextCompleted,
+                      completedAt: nextCompleted ? new Date().toISOString() : undefined,
+                      isPR: nextCompleted ? isPR : false,
+                    }
+                  : s
+              ),
+            };
+          }),
+        };
+      });
+
+      if (result.completed) {
+        if (result.isPR) {
+          hapticPRCelebration(settings.hapticsEnabled);
+        } else {
+          hapticSetComplete(settings.hapticsEnabled);
+        }
+        if (triggerRest) {
+          const rest = triggerRest as { seconds: number; name: string };
+          startRestTimer(rest.seconds, rest.name).catch(() => {});
+        }
+      }
+
+      return result;
+    },
+    [bestRecordMap, settings.hapticsEnabled, settings.restDefaultSeconds, startRestTimer]
+  );
+
+  const finishActiveWorkout = useCallback(
+    (notes?: string): WorkoutSession | null => {
+      if (!activeWorkout) return null;
+      const finishedAt = new Date().toISOString();
+      const durationSeconds = Math.max(
+        60,
+        Math.round((Date.now() - new Date(activeWorkout.startedAt).getTime()) / 1000)
+      );
+      const cleanedExercises = activeWorkout.exercises
+        .map((e) => ({
+          ...e,
+          sets: e.sets.filter((s) => s.completed),
+        }))
+        .filter((e) => e.sets.length > 0);
+
+      const summary = summarizeWorkout({ ...activeWorkout, exercises: cleanedExercises });
+      const completedSession: WorkoutSession = {
+        ...activeWorkout,
+        finishedAt,
+        durationSeconds,
+        exercises: cleanedExercises,
+        totalVolumeKg: summary.totalVolumeKg,
+        totalSets: summary.totalSets,
+        prCount: summary.prCount,
+        notes: notes?.trim() || undefined,
+      };
+
+      setWorkouts((prev) => [completedSession, ...prev]);
+      setActiveWorkout(null);
+      cancelRestTimer().catch(() => {});
+      return completedSession;
+    },
+    [activeWorkout, cancelRestTimer]
+  );
+
+  const discardActiveWorkout = useCallback(() => {
+    setActiveWorkout(null);
+    cancelRestTimer().catch(() => {});
+  }, [cancelRestTimer]);
+
+  const deleteWorkoutSession = useCallback((workoutId: string) => {
+    setWorkouts((prev) => prev.filter((w) => w.id !== workoutId));
+  }, []);
+
+  const addCustomExercise = useCallback(
+    (name: string, muscleGroup: MuscleGroup, defaultRestSeconds: number): ExerciseDefinition => {
+      const def: ExerciseDefinition = {
+        id: makeId('ex'),
+        name: name.trim(),
+        muscleGroup,
+        defaultRestSeconds,
+        isCustom: true,
+      };
+      setExercises((prev) => [def, ...prev]);
+      return def;
+    },
+    []
+  );
+
+  const addBodyMetric = useCallback((entry: Omit<BodyMetricEntry, 'id' | 'recordedAt'>) => {
+    const newItem: BodyMetricEntry = {
+      ...entry,
+      id: makeId('bm'),
+      recordedAt: new Date().toISOString(),
+    };
+    setBodyMetrics((prev) => {
+      const filtered = prev.filter((item) => item.dateISO !== entry.dateISO);
+      return [...filtered, newItem].sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+    });
+  }, []);
+
+  const deleteBodyMetric = useCallback((id: string) => {
+    setBodyMetrics((prev) => prev.filter((m) => m.id !== id));
+  }, []);
+
+  const addProgressPhoto = useCallback(
+    (payload: { uri: string; weightKg?: number; tag: PhotoTag; note?: string }) => {
+      const item: ProgressPhoto = {
+        id: makeId('ph'),
+        uri: payload.uri,
+        createdAt: new Date().toISOString(),
+        weightKg: payload.weightKg,
+        tag: payload.tag,
+        note: payload.note?.trim() || undefined,
+      };
+      setPhotos((prev) => [item, ...prev]);
+    },
+    []
+  );
+
+  const deleteProgressPhoto = useCallback((id: string) => {
+    setPhotos((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) deletePersistedPhoto(target.uri);
+      return prev.filter((p) => p.id !== id);
+    });
+  }, []);
+
+  const updateSettings = useCallback(
+    async (patch: Partial<ReminderSettings>): Promise<{ permissionDenied?: boolean }> => {
+      const next: ReminderSettings = { ...settings, ...patch };
+      setSettings(next);
+
+      const reminderTouched =
+        patch.enabled !== undefined ||
+        patch.weekdays !== undefined ||
+        patch.hour !== undefined ||
+        patch.minute !== undefined;
+
+      if (reminderTouched) {
+        const res = await syncWeeklyTrainingReminders(next);
+        if (next.enabled && !res.permissionGranted) {
+          setSettings({ ...next, enabled: false });
+          return { permissionDenied: true };
+        }
+      }
+      return {};
+    },
+    [settings]
+  );
+
+  const loadDemoData = useCallback(() => {
+    const demo = createDemoData();
+    setWorkouts(demo.workouts);
+    setBodyMetrics(demo.bodyMetrics);
+  }, []);
+
+  const clearAllData = useCallback(() => {
+    for (const p of photos) {
+      deletePersistedPhoto(p.uri);
+    }
+    setWorkouts([]);
+    setActiveWorkout(null);
+    setBodyMetrics([]);
+    setPhotos([]);
+    setExercises(DEFAULT_EXERCISES);
+    cancelRestTimer().catch(() => {});
+  }, [photos, cancelRestTimer]);
+
+  const value: AppContextValue = {
+    hydrated,
+    workouts,
+    activeWorkout,
+    exercises,
+    bodyMetrics,
+    photos,
+    settings,
+    restTimer,
+    restRemainingSeconds,
+    startRestTimer,
+    adjustRestTimer,
+    cancelRestTimer,
+    startEmptyWorkout,
+    startTemplateWorkout,
+    updateActiveWorkoutTitle,
+    addExerciseToActiveWorkout,
+    removeExerciseFromActiveWorkout,
+    updateExerciseRestSeconds,
+    addSetToExercise,
+    removeSetFromExercise,
+    updateSetValues,
+    toggleSetCompleted,
+    finishActiveWorkout,
+    discardActiveWorkout,
+    deleteWorkoutSession,
+    addCustomExercise,
+    getExerciseBestRecord,
+    addBodyMetric,
+    deleteBodyMetric,
+    addProgressPhoto,
+    deleteProgressPhoto,
+    updateSettings,
+    loadDemoData,
+    clearAllData,
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+};
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}
