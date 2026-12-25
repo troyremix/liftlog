@@ -2,7 +2,7 @@ import React from 'react';
 import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { WorkoutSession } from '../types/models';
-import { colors, radii } from '../theme/appleTheme';
+import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 interface WorkoutDetailModalProps {
   workout: WorkoutSession | null;
@@ -173,14 +173,15 @@ const styles = StyleSheet.create({
   },
   statCard: {
     width: '48%',
-    backgroundColor: colors.surface,
+    ...ceramicCard,
     borderRadius: radii.md,
     padding: 14,
   },
   statVal: {
-    fontSize: 20,
-    fontWeight: '700',
+    fontSize: 21,
+    fontWeight: '800',
     color: colors.label,
+    fontVariant: ['tabular-nums'],
   },
   statLabel: {
     fontSize: 12,
@@ -188,13 +189,13 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   noteCard: {
-    backgroundColor: colors.surface,
+    ...ceramicCard,
     borderRadius: radii.md,
     padding: 14,
   },
   noteLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.tertiaryLabel,
     marginBottom: 4,
   },
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   exCard: {
-    backgroundColor: colors.surface,
+    ...ceramicCard,
     borderRadius: radii.lg,
     padding: 16,
   },

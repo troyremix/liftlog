@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F2F2F7"
+      "backgroundColor": "#F7F1E8"
     },
     "ios": {
       "supportsTablet": false,
@@ -36,7 +36,7 @@
       [
         "expo-notifications",
         {
-          "color": "#007AFF",
+          "color": "#FF5A2C",
           "enableRemoteNotifications": false
         }
       ],

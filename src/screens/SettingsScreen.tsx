@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store/AppContext';
 import {
@@ -137,6 +138,28 @@ export const SettingsScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.largeTitle}>设置与提醒</Text>
+
+        {/* Editorial Studio Status Banner (breaks out of generic iOS Settings look) */}
+        <LinearGradient
+          colors={['#2B241F', '#1A1512']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.studioBanner}
+        >
+          <View style={styles.studioBannerRow}>
+            <View style={styles.studioLogoOrb}>
+              <Ionicons name="flame" size={20} color="#FFFDF9" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.studioBannerTitle}>LiftLog · 暖陶日光工作室</Text>
+              <Text style={styles.studioBannerSub}>
+                {liquidGlassActive
+                  ? 'iOS 26 原生 UITabBarController 液态玻璃已就绪'
+                  : '100% 本地隐私存储 · 自定义语音与提醒中心'}
+              </Text>
+            </View>
+          </View>
+        </LinearGradient>
 
         {/* Section 0: AI Voice Engine Configuration */}
         <Text style={styles.sectionTitle}>AI 语音识别引擎（中英混说 · 无视英文系统）</Text>
@@ -607,10 +630,46 @@ const styles = StyleSheet.create({
   },
   largeTitle: {
     fontSize: 34,
-    fontWeight: '800',
+    fontWeight: '900',
     color: colors.label,
-    letterSpacing: -0.9,
+    letterSpacing: -1,
     marginBottom: 14,
+  },
+  studioBanner: {
+    borderRadius: radii.lg,
+    padding: 16,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: colors.obsidianRim,
+    shadowColor: '#24160A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 5,
+  },
+  studioBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  studioLogoOrb: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.flame,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  studioBannerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFDF9',
+    letterSpacing: -0.2,
+  },
+  studioBannerSub: {
+    fontSize: 12,
+    color: 'rgba(255, 224, 198, 0.74)',
+    marginTop: 2,
   },
   sectionTitle: {
     fontSize: 13,
@@ -723,7 +782,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayCircleActive: {
-    backgroundColor: colors.blue,
+    backgroundColor: colors.obsidian,
   },
   dayCircleText: {
     fontSize: 14,

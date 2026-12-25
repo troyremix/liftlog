@@ -159,7 +159,7 @@ const MainShell: React.FC = () => {
           onTabSelected={handleTabSelected}
           onTabSelectionRejected={handleTabSelectionRejected}
           ios={{
-            tabBarTintColor: colors.blue,
+            tabBarTintColor: colors.flame,
             tabBarMinimizeBehavior: 'never',
             bottomAccessory: hasActiveRestTimer ? renderBottomAccessory : undefined,
             bottomAccessoryHidden: !hasActiveRestTimer,

@@ -25,6 +25,13 @@ import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 const REST_PRESETS = [60, 90, 120, 150, 180];
 
+const TEMPLATE_GRADIENTS: Record<string, { bg: [string, string]; border: string }> = {
+  'tpl-push': { bg: ['#FFF2E5', '#FFDEC4'], border: 'rgba(255, 90, 44, 0.22)' },
+  'tpl-pull': { bg: ['#EBFBF3', '#D2F3E3'], border: 'rgba(15, 157, 110, 0.22)' },
+  'tpl-legs': { bg: ['#FFF7E2', '#FCE4B6'], border: 'rgba(217, 119, 6, 0.22)' },
+  'tpl-full': { bg: ['#FFF0F5', '#FFD7E6'], border: 'rgba(225, 29, 90, 0.22)' },
+};
+
 function formatElapsed(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -597,19 +604,19 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
           }}
         >
           <LinearGradient
-            colors={['#1E90FF', colors.blue, colors.blueDeep]}
+            colors={['#FF884D', colors.flame, '#C83B12']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.startHeroBtn}
           >
             <View style={styles.startHeroIcon}>
-              <Ionicons name="add" size={24} color={colors.blue} />
+              <Ionicons name="add" size={24} color={colors.flame} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.startHeroTitle}>开始自由力量训练</Text>
               <Text style={styles.startHeroSub}>自动触发组间休息锁屏通知与 3-2-1 语音读秒</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.85)" />
+            <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.88)" />
           </LinearGradient>
         </ScalePressable>
 
@@ -620,44 +627,60 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
             onOpenVoice();
           }}
         >
-          <View style={styles.voiceHeroCard}>
+          <LinearGradient
+            colors={['#2B241F', '#181310']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.voiceHeroCard}
+          >
             <View style={styles.voiceHeroIcon}>
-              <Ionicons name="mic" size={19} color={colors.blue} />
+              <Ionicons name="mic" size={19} color="#FFFDF9" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.voiceHeroTitle}>一句话中英语音快记</Text>
               <Text style={styles.voiceHeroSub}>口述日期、动作和重量，自动归类并算 PR</Text>
             </View>
-            <Ionicons name="chevron-forward" size={17} color={colors.quaternaryLabel} />
-          </View>
+            <Ionicons name="chevron-forward" size={17} color="rgba(255, 224, 198, 0.65)" />
+          </LinearGradient>
         </ScalePressable>
 
         {/* Split Templates */}
         <Text style={styles.sectionLabel}>精选分化模板</Text>
         <View style={styles.templateGrid}>
-          {WORKOUT_TEMPLATES.map((tpl) => (
-            <ScalePressable
-              key={tpl.id}
-              style={styles.templateWrap}
-              scaleTo={0.96}
-              onPress={() => {
-                hapticTap(settings.hapticsEnabled);
-                startTemplateWorkout(tpl);
-              }}
-            >
-              <View style={styles.templateCard}>
-                <View style={[styles.tplColorBar, { backgroundColor: tpl.accentColor }]} />
-                <Text style={styles.tplCardTitle}>{tpl.name}</Text>
-                <Text style={styles.tplCardSub} numberOfLines={2}>
-                  {tpl.subtitle}
-                </Text>
-                <View style={styles.tplCardFoot}>
-                  <Text style={[styles.tplStartLink, { color: tpl.accentColor }]}>立即开练</Text>
-                  <Ionicons name="arrow-forward" size={13} color={tpl.accentColor} />
-                </View>
-              </View>
-            </ScalePressable>
-          ))}
+          {WORKOUT_TEMPLATES.map((tpl) => {
+            const theme = TEMPLATE_GRADIENTS[tpl.id] ?? {
+              bg: ['#FFFDF9', '#F5ECE0'] as [string, string],
+              border: colors.ceramicBorder,
+            };
+            return (
+              <ScalePressable
+                key={tpl.id}
+                style={styles.templateWrap}
+                scaleTo={0.96}
+                onPress={() => {
+                  hapticTap(settings.hapticsEnabled);
+                  startTemplateWorkout(tpl);
+                }}
+              >
+                <LinearGradient
+                  colors={theme.bg}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.templateCard, { borderColor: theme.border }]}
+                >
+                  <View style={[styles.tplColorBar, { backgroundColor: tpl.accentColor }]} />
+                  <Text style={styles.tplCardTitle}>{tpl.name}</Text>
+                  <Text style={styles.tplCardSub} numberOfLines={2}>
+                    {tpl.subtitle}
+                  </Text>
+                  <View style={styles.tplCardFoot}>
+                    <Text style={[styles.tplStartLink, { color: tpl.accentColor }]}>立即开练</Text>
+                    <Ionicons name="arrow-forward" size={13} color={tpl.accentColor} />
+                  </View>
+                </LinearGradient>
+              </ScalePressable>
+            );
+          })}
         </View>
 
         {/* Volume Curve Card */}
@@ -744,36 +767,36 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 13,
-    borderRadius: radii.lg,
+    borderRadius: radii.xl,
     padding: 18,
-    shadowColor: colors.blue,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.24,
-    shadowRadius: 20,
-    elevation: 6,
+    shadowColor: colors.flame,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.28,
+    shadowRadius: 22,
+    elevation: 7,
   },
   startHeroIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#FFFFFF',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFFDF9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   startHeroTitle: {
-    color: '#FFFFFF',
+    color: '#FFFDF9',
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: -0.2,
   },
   startHeroSub: {
-    color: 'rgba(255,255,255,0.86)',
+    color: 'rgba(255,255,255,0.88)',
     fontSize: 12,
     marginTop: 2,
   },
   sectionLabel: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.secondaryLabel,
     marginTop: 4,
     marginBottom: -4,
@@ -788,24 +811,30 @@ const styles = StyleSheet.create({
     width: '48.3%',
   },
   templateCard: {
-    ...ceramicCard,
+    borderRadius: radii.lg,
     padding: 16,
+    borderWidth: 1,
+    shadowColor: '#523216',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 2,
   },
   tplColorBar: {
-    width: 26,
-    height: 4,
-    borderRadius: 2,
+    width: 28,
+    height: 5,
+    borderRadius: 3,
     marginBottom: 10,
   },
   tplCardTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.label,
     letterSpacing: -0.2,
   },
   tplCardSub: {
     fontSize: 12,
-    color: colors.tertiaryLabel,
+    color: colors.secondaryLabel,
     marginTop: 4,
     lineHeight: 17,
     minHeight: 34,
@@ -1109,12 +1138,12 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: 'rgba(0,122,255,0.25)',
+    borderColor: 'rgba(255, 90, 44, 0.28)',
   },
   addExerciseBigText: {
     fontSize: 16,
-    fontWeight: '600',
-    color: colors.blue,
+    fontWeight: '700',
+    color: colors.flameDeep,
   },
   activeBottomActions: {
     flexDirection: 'row',
@@ -1126,38 +1155,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: colors.indigoSoft,
+    backgroundColor: colors.obsidian,
     paddingVertical: 15,
     borderRadius: radii.lg,
   },
   voiceAppendText: {
     fontSize: 15,
-    fontWeight: '600',
-    color: colors.indigo,
+    fontWeight: '700',
+    color: '#FFFDF9',
   },
   voiceHeroCard: {
-    ...ceramicCard,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 16,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.obsidianRim,
+    shadowColor: '#24160A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 5,
   },
   voiceHeroIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.blueSoft,
+    backgroundColor: colors.flame,
     alignItems: 'center',
     justifyContent: 'center',
   },
   voiceHeroTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.label,
+    fontWeight: '800',
+    color: '#FFFDF9',
   },
   voiceHeroSub: {
     fontSize: 12,
-    color: colors.tertiaryLabel,
+    color: 'rgba(255, 224, 198, 0.72)',
     marginTop: 2,
   },
   // Modal styles

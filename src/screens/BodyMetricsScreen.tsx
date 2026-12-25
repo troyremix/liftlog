@@ -110,7 +110,7 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
       return {
         title: '体重变化曲线',
         unit: 'kg',
-        accentColor: colors.blue,
+        accentColor: colors.flame,
         emptyText: '点击右上角「+ 记录」添加体重后生成趋势图',
         points: bodyMetrics.map((m) => ({
           label: m.dateISO.slice(5),
@@ -124,7 +124,7 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
       return {
         title: '体脂率趋势',
         unit: '%',
-        accentColor: colors.green,
+        accentColor: colors.berry,
         emptyText: '记录包含体脂率的数据后将显示变化趋势',
         points: bodyMetrics
           .filter((m) => typeof m.bodyFatPct === 'number')
@@ -265,13 +265,13 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
               <LiquidGlassView
                 borderRadius={20}
                 glassEffectStyle="regular"
-                tintColor="rgba(0, 122, 255, 0.12)"
+                tintColor="rgba(255, 90, 44, 0.14)"
                 isInteractive
                 elevated={false}
                 style={styles.addGlassPill}
               >
                 <View style={styles.addGlassInner}>
-                  <Ionicons name="add" size={17} color={colors.blue} />
+                  <Ionicons name="add" size={17} color={colors.flameDeep} />
                   <Text style={styles.addGlassText}>记录</Text>
                 </View>
               </LiquidGlassView>
@@ -616,8 +616,8 @@ const styles = StyleSheet.create({
   },
   segmentWrap: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.06)',
-    borderRadius: 14,
+    backgroundColor: 'rgba(110, 74, 40, 0.09)',
+    borderRadius: 15,
     padding: 3.5,
   },
   segmentItem: {

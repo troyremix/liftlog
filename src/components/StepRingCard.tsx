@@ -1,9 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { PedometerSnapshot } from '../services/nativeServices';
-import { ceramicCard, colors, radii } from '../theme/appleTheme';
+import { colors, radii } from '../theme/appleTheme';
 
 interface StepRingCardProps {
   snapshot: PedometerSnapshot;
@@ -33,7 +34,12 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
   const maxWeekStep = Math.max(goal, ...snapshot.last7Days.map((d) => d.steps), 1000);
 
   return (
-    <View style={styles.card}>
+    <LinearGradient
+      colors={['#F0FBF5', '#E0F5EA']}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.card}
+    >
       <View style={styles.topRow}>
         <View style={styles.titleWrap}>
           <View style={styles.iconBadge}>
@@ -55,16 +61,16 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
             <View style={styles.ringWrap}>
               <Svg width={size} height={size}>
                 <Defs>
-                  <LinearGradient id="stepGrad" x1="0" y1="0" x2="1" y2="1">
+                  <SvgLinearGradient id="stepGrad" x1="0" y1="0" x2="1" y2="1">
                     <Stop offset="0%" stopColor="#34D399" />
-                    <Stop offset="100%" stopColor="#16B364" />
-                  </LinearGradient>
+                    <Stop offset="100%" stopColor="#0F9D6E" />
+                  </SvgLinearGradient>
                 </Defs>
                 <Circle
                   cx={size / 2}
                   cy={size / 2}
                   r={r}
-                  stroke={colors.greenSoft}
+                  stroke="rgba(15, 157, 110, 0.16)"
                   strokeWidth={strokeWidth}
                   fill="none"
                 />
@@ -152,14 +158,21 @@ export const StepRingCard: React.FC<StepRingCardProps> = ({
           )}
         </View>
       )}
-    </View>
+    </LinearGradient>
   );
 };
 
 const styles = StyleSheet.create({
   card: {
-    ...ceramicCard,
+    borderRadius: radii.xl,
     padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 157, 110, 0.18)',
+    shadowColor: '#0A5E42',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 3,
   },
   topRow: {
     flexDirection: 'row',
@@ -173,10 +186,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   iconBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: colors.greenSoft,
+    width: 36,
+    height: 36,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255, 253, 249, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 157, 110, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -195,7 +210,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 253, 249, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -247,7 +262,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   miniTag: {
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 253, 249, 0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 157, 110, 0.14)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,
@@ -290,7 +307,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   permBox: {
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 253, 249, 0.72)',
     borderRadius: radii.md,
     padding: 15,
     gap: 10,

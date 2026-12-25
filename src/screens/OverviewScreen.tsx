@@ -15,7 +15,7 @@ import { VO2MaxCard } from '../components/VO2MaxCard';
 import { ScalePressable } from '../components/ScalePressable';
 import { hapticSelection, hapticTap } from '../services/nativeServices';
 import { TabKey } from '../types/models';
-import { ceramicCard, colors, radii } from '../theme/appleTheme';
+import { colors, radii } from '../theme/appleTheme';
 
 interface OverviewScreenProps {
   onNavigateTab: (tab: TabKey) => void;
@@ -70,7 +70,6 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
     return `${now.getMonth() + 1}月${now.getDate()}日 · ${WEEKDAY_CN[now.getDay()]}`;
   }, []);
 
-  // Build ordered exercise list: exercises with logged PRs first, then core lifts, then the rest
   const rankedExercises = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = exercises.filter((ex) => {
@@ -104,7 +103,6 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
 
   const activeBest = activeExercise ? getExerciseBestRecord(activeExercise.id) : null;
 
-  // Quick Bento tiles for top 4 lifts
   const topTiles = useMemo(() => {
     return rankedExercises.slice(0, 4);
   }, [rankedExercises]);
@@ -119,34 +117,45 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Minimal Editorial Header */}
+        {/* Editorial Warm Header */}
         <View style={styles.header}>
           <View>
             <Text style={styles.dateKicker}>{todayLabel}</Text>
-            <Text style={styles.largeTitle}>LiftLog</Text>
+            <View style={styles.brandRow}>
+              <Text style={styles.largeTitle}>LiftLog</Text>
+              <View style={styles.brandFlameDot} />
+            </View>
           </View>
+
           {isCompletelyEmpty ? (
             <TouchableOpacity
               style={styles.demoLinkPill}
+              activeOpacity={0.82}
               onPress={() => {
                 hapticTap(settings.hapticsEnabled);
                 loadDemoData();
               }}
             >
+              <Ionicons name="sparkles" size={13} color={colors.flameDeep} />
               <Text style={styles.demoLinkText}>加载演示数据</Text>
             </TouchableOpacity>
           ) : activeWorkout ? (
             <TouchableOpacity
               style={styles.liveSessionPill}
+              activeOpacity={0.82}
               onPress={() => onNavigateTab('workout')}
             >
               <View style={styles.liveDot} />
-              <Text style={styles.liveSessionText}>训练中</Text>
+              <Text style={styles.liveSessionText}>训练进行中</Text>
             </TouchableOpacity>
-          ) : null}
+          ) : (
+            <View style={styles.solarEditionBadge}>
+              <Text style={styles.solarEditionText}>SOLAR</Text>
+            </View>
+          )}
         </View>
 
-        {/* FOCUS 1: One-Tap Bilingual Voice Logger Hero */}
+        {/* FOCUS 1: Deep Obsidian-Espresso Monolith Voice Studio Card */}
         <ScalePressable
           scaleTo={0.97}
           onPress={() => {
@@ -155,32 +164,55 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
           }}
         >
           <LinearGradient
-            colors={['#1E90FF', colors.blue, '#4F56E8']}
+            colors={['#2B241F', '#1B1613', '#13100E']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.voiceHero}
           >
-            <View style={styles.voiceOrb}>
-              <Ionicons name="mic" size={24} color={colors.blue} />
+            <View style={styles.voiceOrbHalo}>
+              <LinearGradient
+                colors={['#FF884D', colors.flame, '#DC3B12']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.voiceOrb}
+              >
+                <Ionicons name="mic" size={23} color="#FFFDF9" />
+              </LinearGradient>
             </View>
+
             <View style={{ flex: 1 }}>
               <Text style={styles.voiceHeroTitle}>语音记录动作、重量与次数</Text>
               <Text style={styles.voiceHeroSub}>
-                例如：「今天卧推 80kg 4组8次」· 支持中英混说
+                「今天卧推 80kg 4组8次」· 支持中英混说
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.85)" />
+
+            {/* Tactile Solar Equalizer Bars */}
+            <View style={styles.waveBars}>
+              <View style={[styles.waveBar, { height: 10, backgroundColor: '#FF8A5B', opacity: 0.65 }]} />
+              <View style={[styles.waveBar, { height: 22, backgroundColor: colors.flame }]} />
+              <View style={[styles.waveBar, { height: 14, backgroundColor: '#FFA94D' }]} />
+              <View style={[styles.waveBar, { height: 26, backgroundColor: colors.flame }]} />
+            </View>
           </LinearGradient>
         </ScalePressable>
 
-        {/* FOCUS 2: Instant Exercise Max Weight (PR) Lookup */}
-        <View style={styles.card}>
+        {/* FOCUS 2: Warm Champagne-Amber Sculptural PR Showcase */}
+        <LinearGradient
+          colors={[colors.amberCardTop, colors.amberCardBottom]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0.9, y: 1 }}
+          style={styles.prCard}
+        >
           <View style={styles.cardHeader}>
             <View style={styles.titleGroup}>
               <View style={styles.trophyBadge}>
-                <Ionicons name="trophy" size={16} color={colors.gold} />
+                <Ionicons name="trophy" size={16} color={colors.amber} />
               </View>
-              <Text style={styles.cardTitle}>动作最大重量速查</Text>
+              <View>
+                <Text style={styles.cardTitle}>动作最大重量速查</Text>
+                <Text style={styles.cardKicker}>MAX PR · 瞬时力量档案</Text>
+              </View>
             </View>
             {query.length > 0 && (
               <TouchableOpacity onPress={() => setQuery('')} hitSlop={8}>
@@ -189,9 +221,9 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
             )}
           </View>
 
-          {/* Compact Search Bar (CN + EN) */}
+          {/* Warm Translucent Ivory Search Bar */}
           <View style={styles.searchBar}>
-            <Ionicons name="search" size={16} color={colors.tertiaryLabel} />
+            <Ionicons name="search" size={16} color={colors.secondaryLabel} />
             <TextInput
               style={styles.searchInput}
               value={query}
@@ -214,6 +246,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
                 <TouchableOpacity
                   key={ex.id}
                   style={[styles.exChip, selected && styles.exChipActive]}
+                  activeOpacity={0.8}
                   onPress={() => {
                     hapticSelection(settings.hapticsEnabled);
                     setSelectedExId(ex.id);
@@ -227,9 +260,14 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
             })}
           </ScrollView>
 
-          {/* Focused Selected Exercise PR Display */}
+          {/* Dramatic Deep Espresso Championship Plaque for Selected Exercise */}
           {activeExercise && (
-            <View style={styles.prSpotlight}>
+            <LinearGradient
+              colors={['#29211B', '#191411']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.prSpotlight}
+            >
               <View style={styles.spotlightTop}>
                 <View style={{ flex: 1 }}>
                   <View style={styles.exNameLine}>
@@ -247,12 +285,13 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
 
                 <TouchableOpacity
                   style={styles.quickLogThisBtn}
+                  activeOpacity={0.82}
                   onPress={() => {
                     hapticTap(settings.hapticsEnabled);
                     onOpenVoice();
                   }}
                 >
-                  <Ionicons name="mic-outline" size={14} color={colors.blue} />
+                  <Ionicons name="mic" size={13} color="#FF8A5B" />
                   <Text style={styles.quickLogThisText}>语音记</Text>
                 </TouchableOpacity>
               </View>
@@ -276,7 +315,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
                     {activeBest.maxOneRM > 0 && (
                       <View style={styles.statLine}>
                         <Text style={styles.statKey}>估 1RM</Text>
-                        <Text style={[styles.statVal, { color: colors.gold }]}>
+                        <Text style={[styles.statVal, { color: '#FBBF24' }]}>
                           {activeBest.maxOneRM} kg
                         </Text>
                       </View>
@@ -284,7 +323,7 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
                     {activeBest.lastSetLabel && (
                       <View style={styles.statLine}>
                         <Text style={styles.statKey}>最近</Text>
-                        <Text style={styles.statVal}>{activeBest.lastSetLabel}</Text>
+                        <Text style={styles.statValMuted}>{activeBest.lastSetLabel}</Text>
                       </View>
                     )}
                   </View>
@@ -295,10 +334,10 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
                   <Text style={styles.noPrHint}>点上方语音记一笔，立刻生成 PR</Text>
                 </View>
               )}
-            </View>
+            </LinearGradient>
           )}
 
-          {/* 2x2 At-a-Glance PR Bento Tiles */}
+          {/* 2x2 At-a-Glance Warm Ivory PR Bento Tiles */}
           <View style={styles.bentoGrid}>
             {topTiles.map((ex) => {
               const best = getExerciseBestRecord(ex.id);
@@ -307,15 +346,18 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
                 <TouchableOpacity
                   key={ex.id}
                   style={[styles.bentoTile, isSelected && styles.bentoTileActive]}
-                  activeOpacity={0.78}
+                  activeOpacity={0.82}
                   onPress={() => {
                     hapticSelection(settings.hapticsEnabled);
                     setSelectedExId(ex.id);
                   }}
                 >
-                  <Text style={styles.bentoName} numberOfLines={1}>
-                    {ex.name}
-                  </Text>
+                  <View style={styles.bentoTopLine}>
+                    <Text style={styles.bentoName} numberOfLines={1}>
+                      {ex.name}
+                    </Text>
+                    {isSelected && <View style={styles.bentoActiveDot} />}
+                  </View>
                   <View style={styles.bentoValLine}>
                     <Text style={styles.bentoVal}>
                       {best
@@ -335,9 +377,9 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
               );
             })}
           </View>
-        </View>
+        </LinearGradient>
 
-        {/* FOCUS 3: Apple Health VO2max Data & Trend */}
+        {/* FOCUS 3: Full-Bleed Berry-Coral Atmospheric Apple Health VO2max Card */}
         <VO2MaxCard />
       </ScrollView>
     </View>
@@ -353,43 +395,77 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 40 : 120,
-    gap: 14,
+    gap: 16,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     paddingHorizontal: 2,
-    marginBottom: 2,
+    marginBottom: 0,
   },
   dateKicker: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: colors.secondaryLabel,
-    letterSpacing: 0.2,
+    letterSpacing: 0.6,
+    marginBottom: 1,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 3,
   },
   largeTitle: {
-    fontSize: 34,
-    fontWeight: '800',
+    fontSize: 36,
+    fontWeight: '900',
     color: colors.label,
-    letterSpacing: -1,
+    letterSpacing: -1.3,
+  },
+  brandFlameDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.flame,
+    marginBottom: 4,
+  },
+  solarEditionBadge: {
+    backgroundColor: 'rgba(255, 90, 44, 0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 90, 44, 0.22)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  solarEditionText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.flameDeep,
+    letterSpacing: 1.1,
   },
   demoLinkPill: {
-    backgroundColor: colors.blueSoft,
-    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.flameSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 90, 44, 0.24)',
+    paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: radii.pill,
   },
   demoLinkText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.blue,
+    fontWeight: '800',
+    color: colors.flameDeep,
   },
   liveSessionPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: colors.greenSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 157, 110, 0.24)',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: radii.pill,
@@ -402,45 +478,76 @@ const styles = StyleSheet.create({
   },
   liveSessionText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.green,
   },
+
+  // HERO 1: Obsidian Voice Monolith
   voiceHero: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 13,
-    borderRadius: radii.lg,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-    shadowColor: colors.blue,
-    shadowOffset: { width: 0, height: 10 },
+    borderRadius: radii.xl,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    borderWidth: 1,
+    borderColor: colors.obsidianRim,
+    shadowColor: '#24160A',
+    shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.24,
-    shadowRadius: 20,
-    elevation: 6,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  voiceOrbHalo: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(255, 90, 44, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   voiceOrb: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
   voiceHeroTitle: {
-    color: '#FFFFFF',
+    color: '#FFFDF9',
     fontSize: 17,
     fontWeight: '800',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   },
   voiceHeroSub: {
-    color: 'rgba(255,255,255,0.88)',
+    color: 'rgba(255, 224, 198, 0.78)',
     fontSize: 12,
+    fontWeight: '500',
     marginTop: 3,
   },
-  card: {
-    ...ceramicCard,
-    padding: 20,
+  waveBars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingRight: 2,
+  },
+  waveBar: {
+    width: 3.5,
+    borderRadius: 2,
+  },
+
+  // HERO 2: Champagne-Amber Sculptural PR Card
+  prCard: {
+    borderRadius: radii.xl,
+    padding: 18,
     gap: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(217, 119, 6, 0.22)',
+    shadowColor: '#8C4B0C',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.13,
+    shadowRadius: 22,
+    elevation: 4,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -453,63 +560,86 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   trophyBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: colors.goldSoft,
+    width: 36,
+    height: 36,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255, 253, 249, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(217, 119, 6, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.label,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
+  },
+  cardKicker: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#9A5B13',
+    letterSpacing: 0.6,
+    marginTop: 1,
   },
   clearSearch: {
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.blue,
+    fontWeight: '700',
+    color: colors.flameDeep,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 253, 249, 0.86)',
+    borderWidth: 1,
+    borderColor: 'rgba(180, 120, 48, 0.16)',
     borderRadius: radii.md,
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 10,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
     color: colors.label,
+    fontWeight: '500',
   },
   chipScroll: {
     gap: 7,
   },
   exChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: radii.pill,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 253, 249, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(180, 120, 48, 0.14)',
   },
   exChipActive: {
-    backgroundColor: colors.label,
+    backgroundColor: colors.obsidian,
+    borderColor: colors.obsidian,
   },
   exChipText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.secondaryLabel,
+    fontWeight: '700',
+    color: '#634A2F',
   },
   exChipTextActive: {
-    color: '#FFFFFF',
+    color: '#FFFDF9',
   },
+
+  // Championship Espresso Plaque
   prSpotlight: {
-    backgroundColor: colors.surfaceSecondary,
-    borderRadius: radii.md,
+    borderRadius: 20,
     padding: 16,
     gap: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.28)',
+    shadowColor: '#24160A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    elevation: 5,
   },
   spotlightTop: {
     flexDirection: 'row',
@@ -520,46 +650,46 @@ const styles = StyleSheet.create({
   exNameLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     flexWrap: 'wrap',
   },
   spotlightName: {
     fontSize: 17,
     fontWeight: '800',
-    color: colors.label,
+    color: '#FFFDF9',
     letterSpacing: -0.3,
   },
   groupTag: {
-    backgroundColor: colors.blueSoft,
+    backgroundColor: 'rgba(245, 158, 11, 0.22)',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
   },
   groupTagText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.blue,
+    fontWeight: '800',
+    color: '#FBBF24',
   },
   spotlightMeta: {
     fontSize: 12,
-    color: colors.tertiaryLabel,
+    color: 'rgba(255, 232, 208, 0.62)',
     marginTop: 2,
   },
   quickLogThisBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(255, 90, 44, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 138, 91, 0.34)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.ceramicBorder,
   },
   quickLogThisText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: colors.blue,
+    fontWeight: '800',
+    color: '#FF9A73',
   },
   prNumbersRow: {
     flexDirection: 'row',
@@ -570,23 +700,23 @@ const styles = StyleSheet.create({
   prMainFigure: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 4,
+    gap: 5,
   },
   prBigNum: {
-    fontSize: 42,
-    fontWeight: '800',
-    color: colors.label,
-    letterSpacing: -1.4,
+    fontSize: 48,
+    fontWeight: '900',
+    color: '#FFFDF9',
+    letterSpacing: -1.8,
     fontVariant: ['tabular-nums'],
   },
   prUnit: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.secondaryLabel,
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FBBF24',
   },
   prSubStats: {
     alignItems: 'flex-end',
-    gap: 3,
+    gap: 4,
   },
   statLine: {
     flexDirection: 'row',
@@ -595,13 +725,19 @@ const styles = StyleSheet.create({
   },
   statKey: {
     fontSize: 11,
-    color: colors.tertiaryLabel,
+    color: 'rgba(255, 232, 208, 0.56)',
     fontWeight: '600',
   },
   statVal: {
     fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFDF9',
+    fontVariant: ['tabular-nums'],
+  },
+  statValMuted: {
+    fontSize: 13,
     fontWeight: '700',
-    color: colors.label,
+    color: 'rgba(255, 235, 215, 0.85)',
     fontVariant: ['tabular-nums'],
   },
   noPrRow: {
@@ -610,14 +746,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   noPrBig: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: colors.quaternaryLabel,
+    fontSize: 34,
+    fontWeight: '900',
+    color: 'rgba(255, 255, 255, 0.25)',
   },
   noPrHint: {
     fontSize: 12,
-    color: colors.tertiaryLabel,
+    color: 'rgba(255, 232, 208, 0.65)',
   },
+
+  // Warm Ivory 2x2 Bento Tiles
   bentoGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -625,21 +763,39 @@ const styles = StyleSheet.create({
   },
   bentoTile: {
     width: '48.6%',
-    backgroundColor: colors.surfaceSecondary,
-    borderRadius: radii.md,
+    backgroundColor: 'rgba(255, 253, 249, 0.78)',
+    borderRadius: 16,
     paddingHorizontal: 13,
     paddingVertical: 11,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: 'rgba(255, 255, 255, 0.65)',
   },
   bentoTileActive: {
-    backgroundColor: colors.surface,
-    borderColor: 'rgba(0, 122, 255, 0.35)',
+    backgroundColor: '#FFFDF9',
+    borderColor: colors.flame,
+    shadowColor: colors.flame,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  bentoTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
   },
   bentoName: {
+    flex: 1,
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.secondaryLabel,
+    fontWeight: '700',
+    color: '#634A2F',
+  },
+  bentoActiveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.flame,
   },
   bentoValLine: {
     flexDirection: 'row',
@@ -648,20 +804,21 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   bentoVal: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontSize: 24,
+    fontWeight: '900',
     color: colors.label,
     fontVariant: ['tabular-nums'],
-    letterSpacing: -0.6,
+    letterSpacing: -0.7,
   },
   bentoUnit: {
     fontSize: 11,
-    fontWeight: '600',
-    color: colors.tertiaryLabel,
+    fontWeight: '700',
+    color: colors.amber,
   },
   bentoSub: {
     fontSize: 11,
-    color: colors.tertiaryLabel,
+    color: colors.secondaryLabel,
+    fontWeight: '500',
     marginTop: 2,
   },
 });

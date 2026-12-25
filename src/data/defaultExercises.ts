@@ -47,7 +47,7 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     id: 'tpl-push',
     name: '推日 · 胸肩三头',
     subtitle: '卧推 / 上斜哑铃 / 推举 / 侧平举 / 绳索下压',
-    accentColor: colors.blue,
+    accentColor: colors.flame,
     exerciseIds: ['ex-bench-barbell', 'ex-incline-db', 'ex-ohp', 'ex-lateral-raise', 'ex-tricep-pushdown'],
   },
   {
@@ -61,14 +61,14 @@ export const WORKOUT_TEMPLATES: WorkoutTemplate[] = [
     id: 'tpl-legs',
     name: '下肢 · 练腿日',
     subtitle: '杠铃深蹲 / 罗马尼亚硬拉 / 腿举 / 腿屈伸 / 悬垂举腿',
-    accentColor: colors.orange,
+    accentColor: colors.amber,
     exerciseIds: ['ex-squat', 'ex-rdl', 'ex-leg-press', 'ex-leg-extension', 'ex-hanging-raise'],
   },
   {
     id: 'tpl-full',
     name: '经典全身强化',
     subtitle: '深蹲 / 卧推 / 划船 / 推举',
-    accentColor: colors.indigo,
+    accentColor: colors.berry,
     exerciseIds: ['ex-squat', 'ex-bench-barbell', 'ex-barbell-row', 'ex-ohp'],
   },
 ];

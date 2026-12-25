@@ -11,6 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle } from 'react-native-svg';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store/AppContext';
@@ -18,9 +20,6 @@ import { AppleLineChart, ChartPoint } from './AppleLineChart';
 import { getCardioFitnessLevel, parseAppleHealthVO2Text } from '../services/vo2MaxImporter';
 import { hapticSetComplete, hapticTap } from '../services/nativeServices';
 import { ceramicCard, colors, radii } from '../theme/appleTheme';
-
-const HEALTH_ROSE = '#FF2D55';
-const HEALTH_ROSE_SOFT = '#FFEBF0';
 
 function todayDateISO(): string {
   const d = new Date();
@@ -116,65 +115,96 @@ export const VO2MaxCard: React.FC = () => {
   };
 
   return (
-    <View style={styles.card}>
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.titleLeft}>
-          <View style={styles.heartBadge}>
-            <Ionicons name="heart" size={16} color={HEALTH_ROSE} />
-          </View>
-          <View>
-            <View style={styles.titleLine}>
-              <Text style={styles.cardTitle}>VO2max · 最大摄氧量</Text>
-              {rating && (
-                <View style={[styles.levelPill, { backgroundColor: rating.softBg }]}>
-                  <Text style={[styles.levelText, { color: rating.color }]}>{rating.label}</Text>
-                </View>
-              )}
+    <View style={styles.cardOuterShadow}>
+      <LinearGradient
+        colors={[colors.berryBright, colors.berry, colors.berryDeep]}
+        start={{ x: 0.05, y: 0 }}
+        end={{ x: 0.95, y: 1 }}
+        style={styles.card}
+      >
+        {/* Subtle luminous atmospheric highlight arc */}
+        <View style={styles.glowDecor} pointerEvents="none">
+          <Svg width={180} height={140} viewBox="0 0 180 140">
+            <Circle cx={150} cy={14} r={96} fill="#FFFFFF" fillOpacity={0.1} />
+            <Circle cx={160} cy={22} r={54} fill="#FFE4EC" fillOpacity={0.09} />
+          </Svg>
+        </View>
+
+        {/* Header */}
+        <View style={styles.headerRow}>
+          <View style={styles.titleLeft}>
+            <View style={styles.heartBadge}>
+              <Ionicons name="heart" size={17} color="#FFFFFF" />
             </View>
-            <Text style={styles.subtitle}>Apple Health 心肺适能趋势</Text>
+            <View style={{ flex: 1 }}>
+              <View style={styles.titleLine}>
+                <Text style={styles.cardTitle}>VO2max · 最大摄氧量</Text>
+                {rating && (
+                  <View style={styles.levelPill}>
+                    <Text style={styles.levelText}>{rating.label}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.subtitle}>Apple Health 心肺适能趋势</Text>
+            </View>
           </View>
-        </View>
 
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.syncPill} onPress={() => openModal('sync')}>
-            <Ionicons name="sync" size={13} color={HEALTH_ROSE} />
-            <Text style={styles.syncPillText}>同步</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.plusBtn} onPress={() => openModal('manual')}>
-            <Ionicons name="add" size={16} color={colors.secondaryLabel} />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Chart or Clean Empty Onboarding */}
-      {chartPoints.length > 0 ? (
-        <View style={{ marginTop: 4 }}>
-          <AppleLineChart
-            data={chartPoints}
-            unit="mL/kg·min"
-            accentColor={HEALTH_ROSE}
-            height={178}
-            emptyText="同步或记录 VO2max 后展示心肺趋势"
-          />
-        </View>
-      ) : (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyTitle}>尚未导入 Apple Health VO2max</Text>
-          <Text style={styles.emptySub}>
-            用 iPhone 自带「Shortcuts 快捷指令」一键同步 Apple Health 真实 VO2 Max 历史，或直接语音说「今天 VO2max 47.2」。
-          </Text>
-          <View style={styles.emptyBtns}>
-            <TouchableOpacity style={styles.emptyPrimaryBtn} onPress={() => openModal('sync')}>
-              <Ionicons name="sync" size={15} color="#FFFFFF" />
-              <Text style={styles.emptyPrimaryText}>从 Apple Health 同步</Text>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.syncPill}
+              activeOpacity={0.8}
+              onPress={() => openModal('sync')}
+            >
+              <Ionicons name="sync" size={13} color="#FFFFFF" />
+              <Text style={styles.syncPillText}>同步</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.emptySecondaryBtn} onPress={() => openModal('manual')}>
-              <Text style={styles.emptySecondaryText}>手动录入</Text>
+            <TouchableOpacity
+              style={styles.plusBtn}
+              activeOpacity={0.8}
+              onPress={() => openModal('manual')}
+            >
+              <Ionicons name="add" size={17} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
         </View>
-      )}
+
+        {/* Inverted White-on-Berry Luminous Chart or Clean Empty State */}
+        {chartPoints.length > 0 ? (
+          <View style={{ marginTop: 4 }}>
+            <AppleLineChart
+              data={chartPoints}
+              unit="mL/kg·min"
+              variant="inverted"
+              height={178}
+              emptyText="同步或记录 VO2max 后展示心肺趋势"
+            />
+          </View>
+        ) : (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTitle}>尚未导入 Apple Health VO2max</Text>
+            <Text style={styles.emptySub}>
+              用 iPhone 自带「Shortcuts 快捷指令」一键同步 Apple Health 真实 VO2 Max 历史，或直接语音说「今天 VO2max 47.2」。
+            </Text>
+            <View style={styles.emptyBtns}>
+              <TouchableOpacity
+                style={styles.emptyPrimaryBtn}
+                activeOpacity={0.85}
+                onPress={() => openModal('sync')}
+              >
+                <Ionicons name="sync" size={15} color={colors.berry} />
+                <Text style={styles.emptyPrimaryText}>从 Apple Health 同步</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.emptySecondaryBtn}
+                activeOpacity={0.82}
+                onPress={() => openModal('manual')}
+              >
+                <Text style={styles.emptySecondaryText}>手动录入</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </LinearGradient>
 
       {/* Sync & Add Modal */}
       <Modal
@@ -196,7 +226,6 @@ export const VO2MaxCard: React.FC = () => {
           </View>
 
           <ScrollView contentContainerStyle={styles.modalBody} keyboardShouldPersistTaps="handled">
-            {/* Segment toggle */}
             <View style={styles.segRow}>
               <TouchableOpacity
                 style={[styles.segBtn, modalTab === 'sync' && styles.segBtnActive]}
@@ -230,20 +259,26 @@ export const VO2MaxCard: React.FC = () => {
                 <View style={styles.guideCard}>
                   <Text style={styles.guideTitle}>一次性配置 Apple Shortcuts（英文系统步骤）</Text>
                   <Text style={styles.guideStep}>
-                    1. 打开 iPhone 自带 <Text style={styles.bold}>Shortcuts</Text> → 点右上角 <Text style={styles.bold}>+</Text>
+                    1. 打开 iPhone 自带 <Text style={styles.bold}>Shortcuts</Text> → 点右上角{' '}
+                    <Text style={styles.bold}>+</Text>
                   </Text>
                   <Text style={styles.guideStep}>
-                    2. 搜索添加 <Text style={styles.bold}>Find Health Samples</Text>：Type 选 <Text style={styles.bold}>VO2 Max</Text>，Sort by 选 <Text style={styles.bold}>Start Date (Latest First)</Text>，Limit 开 <Text style={styles.bold}>60</Text>
+                    2. 搜索添加 <Text style={styles.bold}>Find Health Samples</Text>：Type 选{' '}
+                    <Text style={styles.bold}>VO2 Max</Text>，Sort by 选{' '}
+                    <Text style={styles.bold}>Start Date (Latest First)</Text>，Limit 开{' '}
+                    <Text style={styles.bold}>60</Text>
                   </Text>
                   <Text style={styles.guideStep}>
-                    3. 添加 <Text style={styles.bold}>Repeat with Each</Text>，循环内加 <Text style={styles.bold}>Text</Text> 内容填：
+                    3. 添加 <Text style={styles.bold}>Repeat with Each</Text>，循环内加{' '}
+                    <Text style={styles.bold}>Text</Text> 内容填：
                     {'\n'}   <Text style={styles.codeInline}>[Repeat Item → Start Date (ISO 8601)],[Repeat Item → Value]</Text>
                   </Text>
                   <Text style={styles.guideStep}>
-                    4. 循环外添加 <Text style={styles.bold}>Combine Text</Text>（New Lines）→ <Text style={styles.bold}>Copy to Clipboard</Text>
+                    4. 循环外添加 <Text style={styles.bold}>Combine Text</Text>（New Lines）→{' '}
+                    <Text style={styles.bold}>Copy to Clipboard</Text>
                   </Text>
                   <Text style={styles.guideNote}>
-                    以后每次想更新，运行一下这个快捷指令，切回 LiftLog 点上面红色按钮即可秒同步全部历史曲线！
+                    以后每次想更新，运行一下这个快捷指令，切回 LiftLog 点上面按钮即可秒同步全部历史曲线！
                   </Text>
                 </View>
 
@@ -259,7 +294,10 @@ export const VO2MaxCard: React.FC = () => {
                     textAlignVertical="top"
                   />
                   {previewImported.length > 0 && (
-                    <TouchableOpacity style={styles.importConfirmBtn} onPress={handleImportFromTextBox}>
+                    <TouchableOpacity
+                      style={styles.importConfirmBtn}
+                      onPress={handleImportFromTextBox}
+                    >
                       <Text style={styles.importConfirmText}>
                         识别到 {previewImported.length} 条记录，确认导入
                       </Text>
@@ -304,10 +342,26 @@ export const VO2MaxCard: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  cardOuterShadow: {
+    borderRadius: radii.xl,
+    shadowColor: '#B5144B',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.28,
+    shadowRadius: 24,
+    elevation: 8,
+  },
   card: {
-    ...ceramicCard,
+    borderRadius: radii.xl,
     padding: 20,
     gap: 10,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  glowDecor: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
   },
   headerRow: {
     flexDirection: 'row',
@@ -322,10 +376,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   heartBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: HEALTH_ROSE_SOFT,
+    width: 36,
+    height: 36,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -337,22 +391,24 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.label,
+    fontWeight: '800',
+    color: '#FFFFFF',
     letterSpacing: -0.2,
   },
   levelPill: {
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
   },
   levelText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   subtitle: {
     fontSize: 12,
-    color: colors.tertiaryLabel,
+    color: 'rgba(255, 255, 255, 0.78)',
     marginTop: 1,
   },
   headerActions: {
@@ -364,39 +420,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: HEALTH_ROSE_SOFT,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radii.pill,
   },
   syncPillText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: HEALTH_ROSE,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   plusBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.surfaceSecondary,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.20)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyBox: {
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
     borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     padding: 16,
     gap: 8,
+    marginTop: 4,
   },
   emptyTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.label,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   emptySub: {
     fontSize: 12,
     lineHeight: 19,
-    color: colors.secondaryLabel,
+    color: 'rgba(255, 255, 255, 0.86)',
   },
   emptyBtns: {
     flexDirection: 'row',
@@ -407,28 +468,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: HEALTH_ROSE,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
+    backgroundColor: '#FFFDF9',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: radii.pill,
   },
   emptyPrimaryText: {
+    color: colors.berry,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  emptySecondaryBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.20)',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  emptySecondaryText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
-  },
-  emptySecondaryBtn: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.ceramicBorder,
-  },
-  emptySecondaryText: {
-    color: colors.secondaryLabel,
-    fontSize: 12,
-    fontWeight: '600',
   },
   modalRoot: {
     flex: 1,
@@ -446,12 +507,13 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.label,
   },
   modalCancel: {
     fontSize: 16,
     color: colors.secondaryLabel,
+    fontWeight: '600',
   },
   modalBody: {
     padding: 16,
@@ -460,14 +522,14 @@ const styles = StyleSheet.create({
   },
   segRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.06)',
-    borderRadius: 12,
-    padding: 3,
+    backgroundColor: 'rgba(110, 74, 40, 0.09)',
+    borderRadius: 13,
+    padding: 3.5,
   },
   segBtn: {
     flex: 1,
     paddingVertical: 8,
-    borderRadius: 9,
+    borderRadius: 10,
     alignItems: 'center',
   },
   segBtnActive: {
@@ -480,21 +542,21 @@ const styles = StyleSheet.create({
   },
   segTextActive: {
     color: colors.label,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   clipHeroBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: HEALTH_ROSE,
+    backgroundColor: colors.berry,
     paddingVertical: 15,
     borderRadius: radii.md,
   },
   clipHeroText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   guideCard: {
     ...ceramicCard,
@@ -503,7 +565,7 @@ const styles = StyleSheet.create({
   },
   guideTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.label,
     marginBottom: 2,
   },
@@ -513,13 +575,13 @@ const styles = StyleSheet.create({
     color: colors.secondaryLabel,
   },
   bold: {
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.label,
   },
   codeInline: {
     fontSize: 12,
-    fontWeight: '600',
-    color: HEALTH_ROSE,
+    fontWeight: '700',
+    color: colors.berry,
   },
   guideNote: {
     fontSize: 12,
@@ -534,7 +596,7 @@ const styles = StyleSheet.create({
   },
   pasteLabel: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.secondaryLabel,
   },
   pasteInput: {
@@ -546,15 +608,15 @@ const styles = StyleSheet.create({
     color: colors.label,
   },
   importConfirmBtn: {
-    backgroundColor: colors.blue,
-    paddingVertical: 12,
+    backgroundColor: colors.obsidian,
+    paddingVertical: 13,
     borderRadius: radii.sm,
     alignItems: 'center',
   },
   importConfirmText: {
-    color: '#FFFFFF',
+    color: '#FFFDF9',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   manualCard: {
     ...ceramicCard,
@@ -573,26 +635,26 @@ const styles = StyleSheet.create({
   },
   formLabel: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.label,
   },
   formInput: {
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
     color: colors.label,
     textAlign: 'right',
     minWidth: 120,
   },
   saveManualBtn: {
     marginTop: 8,
-    backgroundColor: HEALTH_ROSE,
-    paddingVertical: 13,
+    backgroundColor: colors.berry,
+    paddingVertical: 14,
     borderRadius: radii.md,
     alignItems: 'center',
   },
   saveManualText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });

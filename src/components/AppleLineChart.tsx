@@ -16,6 +16,8 @@ interface AppleLineChartProps {
   accentColor?: string;
   height?: number;
   emptyText?: string;
+  /** 'inverted' renders crisp luminous white typography & curve on saturated hero cards */
+  variant?: 'default' | 'inverted';
 }
 
 function buildSmoothPath(coords: { x: number; y: number }[]): string {
@@ -34,19 +36,22 @@ function buildSmoothPath(coords: { x: number; y: number }[]): string {
 export const AppleLineChart: React.FC<AppleLineChartProps> = ({
   data,
   unit,
-  accentColor = colors.blue,
+  accentColor = colors.flame,
   height = 200,
   emptyText = '记录 2 次以上数据后即可生成趋势曲线',
+  variant = 'default',
 }) => {
   const [width, setWidth] = useState(300);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const inverted = variant === 'inverted';
 
   const onLayout = (e: LayoutChangeEvent) => {
     const nextW = Math.floor(e.nativeEvent.layout.width);
     if (nextW > 0 && nextW !== width) setWidth(nextW);
   };
 
-  const activeIdx = selectedIdx !== null && selectedIdx < data.length ? selectedIdx : data.length - 1;
+  const activeIdx =
+    selectedIdx !== null && selectedIdx < data.length ? selectedIdx : data.length - 1;
   const activePoint = data.length > 0 ? data[activeIdx] : null;
   const firstPoint = data.length > 0 ? data[0] : null;
   const latestPoint = data.length > 0 ? data[data.length - 1] : null;
@@ -113,10 +118,15 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
     };
   }, [data, plotW, plotH]);
 
+  const strokeColor = inverted ? '#FFFFFF' : accentColor;
+  const gradId = `grad_${inverted ? 'inv' : accentColor.replace('#', '')}`;
+
   if (data.length === 0) {
     return (
-      <View style={styles.emptyBox}>
-        <Text style={styles.emptyText}>{emptyText}</Text>
+      <View style={[styles.emptyBox, inverted && styles.emptyBoxInverted]}>
+        <Text style={[styles.emptyText, inverted && { color: 'rgba(255,255,255,0.84)' }]}>
+          {emptyText}
+        </Text>
       </View>
     );
   }
@@ -126,13 +136,17 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
       {/* Editorial Hero Value Header */}
       <View style={styles.headerRow}>
         <View>
-          <Text style={styles.caption}>
+          <Text style={[styles.caption, inverted && { color: 'rgba(255,255,255,0.78)' }]}>
             {activePoint?.sublabel || activePoint?.label}
             {activeIdx === data.length - 1 ? ' · 最新' : ''}
           </Text>
           <View style={styles.valueLine}>
-            <Text style={styles.bigValue}>{activePoint?.value}</Text>
-            <Text style={styles.unit}>{unit}</Text>
+            <Text style={[styles.bigValue, inverted && { color: '#FFFFFF' }]}>
+              {activePoint?.value}
+            </Text>
+            <Text style={[styles.unit, inverted && { color: 'rgba(255,255,255,0.82)' }]}>
+              {unit}
+            </Text>
           </View>
         </View>
         <View style={styles.statsRight}>
@@ -140,20 +154,38 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
             <View
               style={[
                 styles.deltaPill,
-                { backgroundColor: delta === 0 ? colors.fill : delta > 0 ? colors.blueSoft : colors.greenSoft },
+                inverted
+                  ? { backgroundColor: 'rgba(255,255,255,0.22)' }
+                  : {
+                      backgroundColor:
+                        delta === 0
+                          ? colors.fill
+                          : delta > 0
+                            ? colors.flameSoft
+                            : colors.greenSoft,
+                    },
               ]}
             >
               <Text
                 style={[
                   styles.deltaText,
-                  { color: delta === 0 ? colors.secondaryLabel : delta > 0 ? colors.blue : colors.green },
+                  inverted
+                    ? { color: '#FFFFFF' }
+                    : {
+                        color:
+                          delta === 0
+                            ? colors.secondaryLabel
+                            : delta > 0
+                              ? colors.flameDeep
+                              : colors.green,
+                      },
                 ]}
               >
                 {delta > 0 ? `↗ +${delta}` : delta < 0 ? `↘ ${delta}` : '持平'} {unit}
               </Text>
             </View>
           )}
-          <Text style={styles.rangeText}>
+          <Text style={[styles.rangeText, inverted && { color: 'rgba(255,255,255,0.74)' }]}>
             均值 {avgVal} · 区间 {minVal}–{maxVal}
           </Text>
         </View>
@@ -163,10 +195,10 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
       <View style={{ height, position: 'relative' }}>
         <Svg width={width} height={height}>
           <Defs>
-            <LinearGradient id={`grad_${accentColor}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={accentColor} stopOpacity="0.22" />
-              <Stop offset="0.7" stopColor={accentColor} stopOpacity="0.05" />
-              <Stop offset="1" stopColor={accentColor} stopOpacity="0.0" />
+            <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={strokeColor} stopOpacity={inverted ? '0.36' : '0.26'} />
+              <Stop offset="0.7" stopColor={strokeColor} stopOpacity={inverted ? '0.09' : '0.06'} />
+              <Stop offset="1" stopColor={strokeColor} stopOpacity="0.0" />
             </LinearGradient>
           </Defs>
 
@@ -180,7 +212,7 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
                 y1={y}
                 x2={width - padRight}
                 y2={y}
-                stroke={colors.separator}
+                stroke={inverted ? 'rgba(255,255,255,0.22)' : colors.separator}
                 strokeWidth={1}
                 strokeDasharray={t === 1 ? undefined : '2,5'}
               />
@@ -194,20 +226,20 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
               y1={avgY}
               x2={width - padRight}
               y2={avgY}
-              stroke={accentColor}
-              strokeOpacity={0.3}
+              stroke={strokeColor}
+              strokeOpacity={inverted ? 0.45 : 0.32}
               strokeWidth={1.2}
               strokeDasharray="4,4"
             />
           )}
 
-          {areaPath ? <Path d={areaPath} fill={`url(#grad_${accentColor})`} /> : null}
+          {areaPath ? <Path d={areaPath} fill={`url(#${gradId})`} /> : null}
           {linePath ? (
             <Path
               d={linePath}
               fill="none"
-              stroke={accentColor}
-              strokeWidth={3}
+              stroke={strokeColor}
+              strokeWidth={3.2}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -224,20 +256,26 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
                       y1={padTop}
                       x2={pt.x}
                       y2={padTop + plotH}
-                      stroke={accentColor}
-                      strokeOpacity={0.22}
+                      stroke={strokeColor}
+                      strokeOpacity={inverted ? 0.35 : 0.25}
                       strokeWidth={1.5}
                       strokeDasharray="3,3"
                     />
-                    <Circle cx={pt.x} cy={pt.y} r={12} fill={accentColor} fillOpacity={0.14} />
+                    <Circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={13}
+                      fill={strokeColor}
+                      fillOpacity={inverted ? 0.24 : 0.16}
+                    />
                   </>
                 )}
                 <Circle
                   cx={pt.x}
                   cy={pt.y}
                   r={isActive ? 5.5 : 3.2}
-                  fill={isActive ? accentColor : colors.surface}
-                  stroke={accentColor}
+                  fill={isActive ? strokeColor : inverted ? '#E11D5A' : colors.surface}
+                  stroke={strokeColor}
                   strokeWidth={isActive ? 2.5 : 2}
                 />
               </React.Fragment>
@@ -280,7 +318,11 @@ export const AppleLineChart: React.FC<AppleLineChartProps> = ({
                 key={i}
                 style={[
                   styles.xLabel,
-                  i === activeIdx && { color: accentColor, fontWeight: '700' },
+                  inverted && { color: 'rgba(255,255,255,0.72)' },
+                  i === activeIdx && {
+                    color: inverted ? '#FFFFFF' : accentColor,
+                    fontWeight: '700',
+                  },
                 ]}
                 numberOfLines={1}
               >
@@ -302,6 +344,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
+  },
+  emptyBoxInverted: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
   },
   emptyText: {
     fontSize: 13,
@@ -326,15 +371,15 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   bigValue: {
-    fontSize: 36,
-    fontWeight: '800',
+    fontSize: 38,
+    fontWeight: '900',
     color: colors.label,
-    letterSpacing: -1.1,
+    letterSpacing: -1.3,
     fontVariant: ['tabular-nums'],
   },
   unit: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.tertiaryLabel,
   },
   statsRight: {

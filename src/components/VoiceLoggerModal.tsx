@@ -435,14 +435,19 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Voice Control Card */}
-          <View style={styles.voiceCard}>
+          {/* Voice Studio Card (Deep Obsidian-Espresso + Solar Flame Orb) */}
+          <LinearGradient
+            colors={['#2B241F', '#1A1512', '#13100E']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.voiceCard}
+          >
             <View style={styles.voiceTopRow}>
               <View style={styles.modeBadge}>
                 <Ionicons
                   name={aiVoiceReady ? 'sparkles' : nativeSpeechSupported ? 'mic' : 'shield-checkmark'}
                   size={13}
-                  color={colors.blue}
+                  color="#FFA073"
                 />
                 <Text style={styles.modeBadgeText} numberOfLines={1}>
                   {engineBadgeUsed || engineTitle}
@@ -483,7 +488,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
               ) : null}
             </View>
 
-            {/* Primary Apple Intelligence Orb Mic Button (Works directly in Expo Go with AI Key!) */}
+            {/* Primary Solar Flame Acoustic Orb */}
             <View style={styles.micZone}>
               <View style={styles.micOrbStage}>
                 {isRecordingActive && (
@@ -494,13 +499,13 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
                       {
                         opacity: pulseAnim.interpolate({
                           inputRange: [0, 1],
-                          outputRange: [0.36, 0.08],
+                          outputRange: [0.42, 0.08],
                         }),
                         transform: [
                           {
                             scale: pulseAnim.interpolate({
                               inputRange: [0, 1],
-                              outputRange: [1, 1.52],
+                              outputRange: [1, 1.56],
                             }),
                           },
                         ],
@@ -516,12 +521,10 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
                   <LinearGradient
                     colors={
                       processingAI
-                        ? ['#5856D6', colors.blue]
+                        ? ['#F59E0B', colors.flame]
                         : isRecordingActive
-                          ? ['#FF5E57', '#FF3B30']
-                          : aiVoiceReady
-                            ? ['#22C55E', colors.blue, '#5856D6']
-                            : ['#30B0C7', colors.blue, '#5856D6']
+                          ? ['#FF4E7A', '#DC2626']
+                          : ['#FF8C42', colors.flame, colors.berry]
                     }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -580,7 +583,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
               value={transcript}
               onChangeText={setTranscript}
               placeholder="也可以直接输入或粘贴口述文本（已开启「我推→卧推」同音错字容错）…"
-              placeholderTextColor={colors.tertiaryLabel}
+              placeholderTextColor="rgba(255, 224, 198, 0.45)"
               multiline
               textAlignVertical="top"
             />
@@ -608,7 +611,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
                 </TouchableOpacity>
               ))}
             </ScrollView>
-          </View>
+          </LinearGradient>
 
           {/* Real-time Structured Parse Preview */}
           {draft && (
@@ -904,9 +907,16 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   voiceCard: {
-    ...ceramicCard,
+    borderRadius: radii.xl,
     padding: 18,
     gap: 12,
+    borderWidth: 1,
+    borderColor: colors.obsidianRim,
+    shadowColor: '#24160A',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.22,
+    shadowRadius: 22,
+    elevation: 6,
   },
   voiceTopRow: {
     flexDirection: 'row',
@@ -918,7 +928,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.blueSoft,
+    backgroundColor: 'rgba(255, 90, 44, 0.20)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radii.pill,
@@ -926,17 +936,17 @@ const styles = StyleSheet.create({
   },
   modeBadgeText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.blue,
+    fontWeight: '700',
+    color: '#FFA97F',
   },
   switchEngineLink: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.blue,
+    color: '#FFB38A',
   },
   langToggle: {
     flexDirection: 'row',
-    backgroundColor: colors.fillSecondary,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderRadius: radii.pill,
     padding: 2,
   },
@@ -946,12 +956,12 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   langBtnActive: {
-    backgroundColor: colors.blue,
+    backgroundColor: colors.flame,
   },
   langText: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.secondaryLabel,
+    color: 'rgba(255, 255, 255, 0.72)',
   },
   langTextActive: {
     color: '#FFFFFF',
@@ -972,7 +982,7 @@ const styles = StyleSheet.create({
     width: 78,
     height: 78,
     borderRadius: 39,
-    backgroundColor: colors.blue,
+    backgroundColor: colors.flame,
   },
   micButton: {
     width: 72,
@@ -980,34 +990,36 @@ const styles = StyleSheet.create({
     borderRadius: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.blue,
+    shadowColor: colors.flame,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    elevation: 6,
+    shadowOpacity: 0.42,
+    shadowRadius: 18,
+    elevation: 8,
   },
   micHint: {
     fontSize: 12,
     lineHeight: 18,
-    color: colors.secondaryLabel,
+    color: 'rgba(255, 232, 212, 0.72)',
     textAlign: 'center',
     paddingHorizontal: 6,
   },
   micHintRecording: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.red,
+    fontWeight: '800',
+    color: '#FF7A95',
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
   micHintActive: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.blue,
+    fontWeight: '800',
+    color: '#FBBF24',
     textAlign: 'center',
   },
   errorBox: {
-    backgroundColor: colors.redSoft,
+    backgroundColor: 'rgba(220, 38, 38, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(248, 113, 113, 0.34)',
     borderRadius: radii.md,
     padding: 12,
     gap: 8,
@@ -1015,11 +1027,11 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 12,
     lineHeight: 18,
-    color: colors.red,
+    color: '#FCA5A5',
   },
   errorCta: {
     alignSelf: 'flex-start',
-    backgroundColor: colors.blue,
+    backgroundColor: colors.flame,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radii.pill,
@@ -1031,34 +1043,36 @@ const styles = StyleSheet.create({
   },
   transcriptInput: {
     minHeight: 82,
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 198, 0.14)',
     borderRadius: radii.md,
     padding: 13,
     fontSize: 15,
     lineHeight: 22,
-    color: colors.label,
+    color: '#FFFDF9',
   },
   exampleRow: {
     gap: 8,
   },
   exampleChip: {
-    backgroundColor: colors.surfaceSecondary,
+    backgroundColor: 'rgba(255, 255, 255, 0.09)',
     borderRadius: radii.md,
     paddingHorizontal: 11,
     paddingVertical: 8,
     maxWidth: 215,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.separator,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 198, 0.14)',
   },
   exampleTag: {
     fontSize: 11,
-    fontWeight: '700',
-    color: colors.blue,
+    fontWeight: '800',
+    color: '#FFA073',
     marginBottom: 2,
   },
   examplePreview: {
     fontSize: 12,
-    color: colors.secondaryLabel,
+    color: 'rgba(255, 238, 222, 0.76)',
   },
   previewSection: {
     gap: 12,
@@ -1310,7 +1324,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: colors.blue,
+    backgroundColor: colors.obsidian,
     paddingVertical: 14,
     borderRadius: radii.md,
   },

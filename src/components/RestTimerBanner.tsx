@@ -31,7 +31,7 @@ export const RestTimerAccessory: React.FC<RestTimerAccessoryProps> = ({ environm
     Math.min(1, restRemainingSeconds / Math.max(1, restTimer.totalSeconds))
   );
   const isFinalCountdown = restRemainingSeconds <= 3;
-  const accent = isFinalCountdown ? colors.gold : colors.blue;
+  const accent = isFinalCountdown ? colors.amberBright : colors.flame;
 
   const ringSize = environment === 'inline' ? 24 : 28;
   const strokeWidth = 3;
@@ -172,7 +172,7 @@ export const RestTimerBanner: React.FC = () => {
     Math.min(1, restRemainingSeconds / Math.max(1, restTimer.totalSeconds))
   );
   const isFinalCountdown = restRemainingSeconds <= 3;
-  const accent = isFinalCountdown ? colors.gold : colors.blue;
+  const accent = isFinalCountdown ? colors.amberBright : colors.flame;
 
   const ringSize = 44;
   const strokeWidth = 4;
@@ -408,10 +408,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radii.pill,
-    backgroundColor: colors.blue,
+    backgroundColor: colors.obsidian,
   },
   skipPressed: {
-    backgroundColor: colors.blueDeep,
+    backgroundColor: colors.obsidianElevated,
   },
   skipText: {
     fontSize: 12,
