@@ -76,6 +76,12 @@ export const DEFAULT_SETTINGS: ReminderSettings = {
   keepAwake: true,
   dailyStepGoal: 8000,
   vaultLocked: true,
+  voiceProvider: 'gemini',
+  geminiApiKey: '',
+  geminiModel: 'gemini-2.5-flash',
+  whisperApiKey: '',
+  whisperBaseUrl: 'https://api.groq.com/openai/v1',
+  whisperModel: 'whisper-large-v3-turbo',
 };
 
 export function createDemoData(): {

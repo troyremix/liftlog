@@ -125,6 +125,10 @@ const MainShell: React.FC = () => {
           visible={voiceModalOpen}
           onClose={() => setVoiceModalOpen(false)}
           onSaved={showToast}
+          onOpenSettings={() => {
+            setVoiceModalOpen(false);
+            setActiveTab('settings');
+          }}
         />
 
         {/* iOS 26 Floating Liquid Glass Rest Island + Floating Capsule Dock */}

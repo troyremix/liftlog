@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Modal,
@@ -14,6 +15,13 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+  useAudioRecorderState,
+} from 'expo-audio';
 import { useApp } from '../store/AppContext';
 import {
   ParsedExerciseDraft,
@@ -21,17 +29,23 @@ import {
   parseVoiceWorkoutText,
 } from '../services/voiceWorkoutParser';
 import {
+  getActiveVoiceEngineTitle,
+  hasConfiguredVoiceAI,
+  processRecordedAudioWithAI,
+} from '../services/aiVoiceService';
+import {
   isNativeSpeechAvailable,
   SpeechLocale,
   SpeechSessionController,
 } from '../services/speechRecognitionService';
-import { hapticTap } from '../services/nativeServices';
+import { hapticSetComplete, hapticTap } from '../services/nativeServices';
 import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 interface VoiceLoggerModalProps {
   visible: boolean;
   onClose: () => void;
   onSaved?: (summary: string) => void;
+  onOpenSettings?: () => void;
 }
 
 const EXAMPLE_PHRASES = [
@@ -40,8 +54,8 @@ const EXAMPLE_PHRASES = [
     text: '今天练了平板卧推80公斤4组每组8次，上斜哑铃卧推50kg 3组10次，练了45分钟',
   },
   {
-    tag: 'English',
-    text: 'Yesterday I did barbell squat 100kg 5x5 and RDL 80kg 3 sets of 10 reps',
+    tag: '同音容错',
+    text: '昨天我推80公斤4组8次，身蹲100公斤5乘5，测平举12公斤4组15个',
   },
   {
     tag: '中英+体态',
@@ -68,7 +82,19 @@ function shiftDateISO(dateISO: string, deltaDays: number): { dateISO: string; st
   return { dateISO: iso, startedAtISO: dt.toISOString(), label };
 }
 
-export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onClose, onSaved }) => {
+function formatDurationMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${`${m}`.padStart(2, '0')}:${`${s}`.padStart(2, '0')}`;
+}
+
+export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({
+  visible,
+  onClose,
+  onSaved,
+  onOpenSettings,
+}) => {
   const {
     exercises,
     activeWorkout,
@@ -77,51 +103,71 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
     appendVoiceExercisesToActive,
   } = useApp();
 
+  const aiVoiceReady = useMemo(() => hasConfiguredVoiceAI(settings), [settings]);
   const nativeSpeechSupported = useMemo(() => isNativeSpeechAvailable(), []);
+  const engineTitle = useMemo(() => getActiveVoiceEngineTitle(settings), [settings]);
+
+  // Built-in expo-audio recorder (works natively in Expo Go AND standalone .ipa!)
+  const recorder = useAudioRecorder({
+    ...RecordingPresets.HIGH_QUALITY,
+    isMeteringEnabled: true,
+  });
+  const recorderState = useAudioRecorderState(recorder, 120);
+
   const speechCtrlRef = useRef<SpeechSessionController | null>(null);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const skipNextLocalParseRef = useRef(false);
 
   const [locale, setLocale] = useState<SpeechLocale>('zh-CN');
-  const [listening, setListening] = useState(false);
+  const [nativeListening, setNativeListening] = useState(false);
+  const [processingAI, setProcessingAI] = useState(false);
   const [volumeLevel, setVolumeLevel] = useState(0);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  const [engineBadgeUsed, setEngineBadgeUsed] = useState<string | null>(null);
   const [transcript, setTranscript] = useState('');
   const [includeBodyMetric, setIncludeBodyMetric] = useState(true);
 
-  // Editable draft derived from live parsing
   const [draft, setDraft] = useState<ParsedVoiceWorkoutResult | null>(null);
   const pulseAnim = useRef(new Animated.Value(0)).current;
 
+  const isRecordingActive = recorderState.isRecording || nativeListening;
+
   useEffect(() => {
-    if (!listening) {
+    if (!isRecordingActive) {
       pulseAnim.stopAnimation();
       pulseAnim.setValue(0);
       return;
     }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1, duration: 900, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 0, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 850, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 0, duration: 850, useNativeDriver: true }),
       ])
     );
     loop.start();
     return () => loop.stop();
-  }, [listening, pulseAnim]);
+  }, [isRecordingActive, pulseAnim]);
+
+  useEffect(() => {
+    if (recorderState.isRecording && typeof recorderState.metering === 'number') {
+      // iOS dBFS metering typically ranges from -60 (quiet) to 0 (loud)
+      const normalized = Math.max(0, Math.min(1, (recorderState.metering + 55) / 50));
+      setVolumeLevel(normalized);
+    }
+  }, [recorderState.isRecording, recorderState.metering]);
 
   useEffect(() => {
     if (!visible) {
       speechCtrlRef.current?.abort();
-      setListening(false);
+      setNativeListening(false);
+      if (recorderState.isRecording) {
+        recorder.stop().catch(() => {});
+        setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      }
       setSpeechError(null);
-      return;
+      setProcessingAI(false);
     }
-    // In Expo Go (where native speech module isn't bundled), auto-focus dictation box so iPhone keyboard 🎤 is 1 tap away
-    if (!nativeSpeechSupported) {
-      const t = setTimeout(() => inputRef.current?.focus(), 260);
-      return () => clearTimeout(t);
-    }
-    return undefined;
-  }, [visible, nativeSpeechSupported]);
+  }, [visible]);
 
   useEffect(() => {
     return () => {
@@ -129,8 +175,12 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
     };
   }, []);
 
-  // Re-parse live whenever transcript changes
+  // Re-parse live whenever user manually types/edits transcript (skip when Gemini already provided rich JSON)
   useEffect(() => {
+    if (skipNextLocalParseRef.current) {
+      skipNextLocalParseRef.current = false;
+      return;
+    }
     if (!transcript.trim()) {
       setDraft(null);
       return;
@@ -139,18 +189,67 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
     setDraft(parsed);
   }, [transcript, exercises]);
 
-  const toggleListening = async () => {
+  // --- Mode 1: In-App Direct Audio Recording -> Gemini / Groq / OpenAI (Works in Expo Go!) ---
+  const handleToggleAudioRecording = async () => {
     hapticTap(settings.hapticsEnabled);
     setSpeechError(null);
 
-    if (!nativeSpeechSupported) {
-      inputRef.current?.focus();
+    if (processingAI) return;
+
+    if (recorderState.isRecording) {
+      try {
+        await recorder.stop();
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+        const uri = recorder.uri;
+        if (!uri) {
+          setSpeechError('未获取到录音文件，请重试。');
+          return;
+        }
+        setProcessingAI(true);
+        const result = await processRecordedAudioWithAI({
+          audioUri: uri,
+          settings,
+          exercises,
+        });
+        skipNextLocalParseRef.current = true;
+        setTranscript(result.transcript);
+        setDraft(result.parsed);
+        setEngineBadgeUsed(result.engineLabel);
+        hapticSetComplete(settings.hapticsEnabled);
+      } catch (e) {
+        setSpeechError(e instanceof Error ? e.message : '音频识别失败，请检查网络或 API Key。');
+      } finally {
+        setProcessingAI(false);
+        setVolumeLevel(0);
+      }
       return;
     }
 
-    if (listening) {
+    try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        setSpeechError('未获得麦克风权限，请在 iPhone「Settings → Expo Go / LiftLog」中开启 Microphone。');
+        return;
+      }
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+    } catch (e) {
+      setSpeechError(`无法启动录音：${e instanceof Error ? e.message : '请重试'}`);
+    }
+  };
+
+  // --- Mode 2: Native Apple SFSpeechRecognizer (Standalone .ipa fallback when no AI key set) ---
+  const handleToggleNativeSpeech = async () => {
+    hapticTap(settings.hapticsEnabled);
+    setSpeechError(null);
+
+    if (nativeListening) {
       speechCtrlRef.current?.stop();
-      setListening(false);
+      setNativeListening(false);
       return;
     }
 
@@ -160,9 +259,9 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
 
     const baseText = transcript.trim();
     const ok = await speechCtrlRef.current.start(locale, {
-      onStart: () => setListening(true),
+      onStart: () => setNativeListening(true),
       onEnd: () => {
-        setListening(false);
+        setNativeListening(false);
         setVolumeLevel(0);
       },
       onVolumeChange: (val) => {
@@ -173,11 +272,26 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
       },
       onError: (msg) => {
         setSpeechError(msg);
-        setListening(false);
+        setNativeListening(false);
       },
     });
 
-    if (!ok) setListening(false);
+    if (!ok) setNativeListening(false);
+  };
+
+  const handleMainMicPress = () => {
+    if (aiVoiceReady) {
+      void handleToggleAudioRecording();
+      return;
+    }
+    if (nativeSpeechSupported) {
+      void handleToggleNativeSpeech();
+      return;
+    }
+    // No AI key configured yet & inside Expo Go -> nudge to configure free Gemini/Groq key OR focus box
+    hapticTap(settings.hapticsEnabled);
+    setSpeechError('尚未配置 AI 密钥：点右上角「配置引擎」填入免费 Gemini 或 Groq Key，即可在这里一键中英原声直录（无视英文系统）。');
+    inputRef.current?.focus();
   };
 
   const handleShiftDate = (delta: number) => {
@@ -258,6 +372,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
     }
     setTranscript('');
     setDraft(null);
+    setEngineBadgeUsed(null);
     onClose();
     onSaved?.(parts.join(' · '));
   };
@@ -270,6 +385,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
     }
     setTranscript('');
     setDraft(null);
+    setEngineBadgeUsed(null);
     onClose();
     onSaved?.(
       `已追加 ${res.addedCount} 个动作到当前训练${res.prCount > 0 ? `（含 ${res.prCount} 个新 PR！）` : ''}`
@@ -279,10 +395,11 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
   const handleClear = () => {
     hapticTap(settings.hapticsEnabled);
     speechCtrlRef.current?.abort();
-    setListening(false);
+    setNativeListening(false);
     setTranscript('');
     setDraft(null);
     setSpeechError(null);
+    setEngineBadgeUsed(null);
   };
 
   return (
@@ -303,6 +420,11 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
             <TouchableOpacity onPress={handleClear}>
               <Text style={styles.clearText}>清空</Text>
             </TouchableOpacity>
+          ) : onOpenSettings ? (
+            <TouchableOpacity onPress={onOpenSettings} style={styles.configTopBtn}>
+              <Ionicons name="options-outline" size={16} color={colors.blue} />
+              <Text style={styles.configTopText}>引擎</Text>
+            </TouchableOpacity>
           ) : (
             <View style={{ width: 36 }} />
           )}
@@ -318,16 +440,16 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
             <View style={styles.voiceTopRow}>
               <View style={styles.modeBadge}>
                 <Ionicons
-                  name={nativeSpeechSupported ? 'mic' : 'sparkles'}
+                  name={aiVoiceReady ? 'sparkles' : nativeSpeechSupported ? 'mic' : 'shield-checkmark'}
                   size={13}
                   color={colors.blue}
                 />
-                <Text style={styles.modeBadgeText}>
-                  {nativeSpeechSupported ? '原生实时语音引擎' : 'iPhone 系统双语听写'}
+                <Text style={styles.modeBadgeText} numberOfLines={1}>
+                  {engineBadgeUsed || engineTitle}
                 </Text>
               </View>
 
-              {nativeSpeechSupported ? (
+              {!aiVoiceReady && nativeSpeechSupported ? (
                 <View style={styles.langToggle}>
                   <TouchableOpacity
                     style={[styles.langBtn, locale === 'zh-CN' && styles.langBtnActive]}
@@ -352,79 +474,104 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
                     </Text>
                   </TouchableOpacity>
                 </View>
+              ) : onOpenSettings ? (
+                <TouchableOpacity onPress={onOpenSettings}>
+                  <Text style={styles.switchEngineLink}>
+                    {aiVoiceReady ? '切换引擎' : '配置免费 AI Key →'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* Primary Apple Intelligence Orb Mic Button (Works directly in Expo Go with AI Key!) */}
+            <View style={styles.micZone}>
+              <View style={styles.micOrbStage}>
+                {isRecordingActive && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.micPulseHalo,
+                      {
+                        opacity: pulseAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.36, 0.08],
+                        }),
+                        transform: [
+                          {
+                            scale: pulseAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [1, 1.52],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                  />
+                )}
+                <TouchableOpacity
+                  activeOpacity={0.86}
+                  disabled={processingAI}
+                  onPress={handleMainMicPress}
+                >
+                  <LinearGradient
+                    colors={
+                      processingAI
+                        ? ['#5856D6', colors.blue]
+                        : isRecordingActive
+                          ? ['#FF5E57', '#FF3B30']
+                          : aiVoiceReady
+                            ? ['#22C55E', colors.blue, '#5856D6']
+                            : ['#30B0C7', colors.blue, '#5856D6']
+                    }
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[
+                      styles.micButton,
+                      isRecordingActive && {
+                        transform: [{ scale: 1 + volumeLevel * 0.12 }],
+                      },
+                    ]}
+                  >
+                    {processingAI ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Ionicons name={isRecordingActive ? 'stop' : 'mic'} size={28} color="#FFFFFF" />
+                    )}
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+
+              {processingAI ? (
+                <Text style={styles.micHintActive}>AI 正在听取原声并自动归类动作与日期…</Text>
+              ) : recorderState.isRecording ? (
+                <Text style={styles.micHintRecording}>
+                  正在录音 {formatDurationMs(recorderState.durationMillis)} · 随便中英混说，说完点停止
+                </Text>
+              ) : nativeListening ? (
+                <Text style={styles.micHintRecording}>
+                  正在聆听（{locale === 'zh-CN' ? '中文' : 'English'}）… 点击结束
+                </Text>
+              ) : aiVoiceReady ? (
+                <Text style={styles.micHint}>
+                  点击麦克风直接录音（无视英文系统，中英混说「卧推 / Bench」一步识别）
+                </Text>
               ) : (
-                <Text style={styles.bilingualTag}>支持中英混说</Text>
+                <Text style={styles.micHint}>
+                  去「设置」填免费 Gemini / Groq Key 即可解锁一键中英原声直录；下方也支持打字与同音纠错
+                </Text>
               )}
             </View>
 
-            {/* Native Mic Trigger Button (active in standalone .ipa) or Dictation Focus CTA (Expo Go) */}
-            {nativeSpeechSupported ? (
-              <View style={styles.micZone}>
-                <View style={styles.micOrbStage}>
-                  {listening && (
-                    <Animated.View
-                      pointerEvents="none"
-                      style={[
-                        styles.micPulseHalo,
-                        {
-                          opacity: pulseAnim.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: [0.35, 0.08],
-                          }),
-                          transform: [
-                            {
-                              scale: pulseAnim.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [1, 1.48],
-                              }),
-                            },
-                          ],
-                        },
-                      ]}
-                    />
-                  )}
-                  <TouchableOpacity activeOpacity={0.88} onPress={toggleListening}>
-                    <LinearGradient
-                      colors={
-                        listening
-                          ? ['#FF5E57', '#FF3B30']
-                          : ['#30B0C7', colors.blue, '#5856D6']
-                      }
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={[
-                        styles.micButton,
-                        listening && {
-                          transform: [{ scale: 1 + volumeLevel * 0.1 }],
-                        },
-                      ]}
-                    >
-                      <Ionicons name={listening ? 'stop' : 'mic'} size={28} color="#FFFFFF" />
-                    </LinearGradient>
+            {speechError ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{speechError}</Text>
+                {!aiVoiceReady && onOpenSettings && (
+                  <TouchableOpacity style={styles.errorCta} onPress={onOpenSettings}>
+                    <Text style={styles.errorCtaText}>去设置配置</Text>
                   </TouchableOpacity>
-                </View>
-                <Text style={styles.micHint}>
-                  {listening
-                    ? `正在聆听（${locale === 'zh-CN' ? '中文' : 'English'}）… 点击结束`
-                    : '点击麦克风直接口述今天的动作、重量和组数'}
-                </Text>
+                )}
               </View>
-            ) : (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => inputRef.current?.focus()}
-                style={styles.dictationBanner}
-              >
-                <View style={styles.dictationIcon}>
-                  <Ionicons name="mic" size={18} color={colors.blue} />
-                </View>
-                <Text style={styles.dictationText}>
-                  点击下方输入框，轻按 iPhone 键盘右下角 <Text style={styles.bold}>🎤 麦克风</Text> 即可中英混说，边说边自动归类
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {speechError ? <Text style={styles.errorText}>{speechError}</Text> : null}
+            ) : null}
 
             {/* Live Transcript Editor */}
             <TextInput
@@ -432,7 +579,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
               style={styles.transcriptInput}
               value={transcript}
               onChangeText={setTranscript}
-              placeholder="例如：今天练了卧推80公斤4组每组8次，引体向上3组10次…&#10;Or: Yesterday squats 100kg 5x5, RDL 80kg 3x10"
+              placeholder="也可以直接输入或粘贴口述文本（已开启「我推→卧推」同音错字容错）…"
               placeholderTextColor={colors.tertiaryLabel}
               multiline
               textAlignVertical="top"
@@ -450,6 +597,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
                   style={styles.exampleChip}
                   onPress={() => {
                     hapticTap(settings.hapticsEnabled);
+                    setEngineBadgeUsed(null);
                     setTranscript(ex.text);
                   }}
                 >
@@ -673,16 +821,10 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
         <View style={styles.footerBar}>
           {activeWorkout && draft && draft.exercises.length > 0 ? (
             <View style={styles.dualBtnRow}>
-              <TouchableOpacity
-                style={styles.secondaryFooterBtn}
-                onPress={handleSaveAsSession}
-              >
+              <TouchableOpacity style={styles.secondaryFooterBtn} onPress={handleSaveAsSession}>
                 <Text style={styles.secondaryFooterText}>存为独立记录</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.primaryFooterBtn}
-                onPress={handleAppendToActive}
-              >
+              <TouchableOpacity style={styles.primaryFooterBtn} onPress={handleAppendToActive}>
                 <Ionicons name="add-circle" size={18} color="#FFFFFF" />
                 <Text style={styles.primaryFooterText}>追加到当前训练</Text>
               </TouchableOpacity>
@@ -697,7 +839,7 @@ export const VoiceLoggerModal: React.FC<VoiceLoggerModalProps> = ({ visible, onC
               <Text style={styles.primaryFooterText}>
                 {canSave
                   ? `确认归档到 ${draft?.dateLabel || '今天'}`
-                  : '请先口述或输入训练内容'}
+                  : '点击上方麦克风录音或输入训练内容'}
               </Text>
             </TouchableOpacity>
           )}
@@ -739,6 +881,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.red,
   },
+  configTopBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  configTopText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.blue,
+  },
   body: {
     padding: 16,
     paddingBottom: 30,
@@ -753,6 +905,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   modeBadge: {
     flexDirection: 'row',
@@ -762,16 +915,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radii.pill,
+    flexShrink: 1,
   },
   modeBadgeText: {
     fontSize: 12,
     fontWeight: '600',
     color: colors.blue,
   },
-  bilingualTag: {
+  switchEngineLink: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.tertiaryLabel,
+    fontWeight: '700',
+    color: colors.blue,
   },
   langToggle: {
     flexDirection: 'row',
@@ -797,8 +951,8 @@ const styles = StyleSheet.create({
   },
   micZone: {
     alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
+    paddingVertical: 10,
+    gap: 10,
   },
   micOrbStage: {
     width: 96,
@@ -814,54 +968,62 @@ const styles = StyleSheet.create({
     backgroundColor: colors.blue,
   },
   micButton: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: colors.blue,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.32,
+    shadowOpacity: 0.3,
     shadowRadius: 16,
     elevation: 6,
   },
   micHint: {
-    fontSize: 13,
+    fontSize: 12,
+    lineHeight: 18,
     color: colors.secondaryLabel,
     textAlign: 'center',
+    paddingHorizontal: 6,
   },
-  dictationBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surfaceTint,
-    borderRadius: radii.md,
-    padding: 12,
-  },
-  dictationIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dictationText: {
-    flex: 1,
+  micHintRecording: {
     fontSize: 13,
-    lineHeight: 19,
-    color: colors.label,
+    fontWeight: '700',
+    color: colors.red,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
   },
-  bold: {
+  micHintActive: {
+    fontSize: 13,
     fontWeight: '700',
     color: colors.blue,
+    textAlign: 'center',
+  },
+  errorBox: {
+    backgroundColor: colors.redSoft,
+    borderRadius: radii.md,
+    padding: 12,
+    gap: 8,
   },
   errorText: {
     fontSize: 12,
+    lineHeight: 18,
     color: colors.red,
   },
+  errorCta: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.blue,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  errorCtaText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
   transcriptInput: {
-    minHeight: 88,
+    minHeight: 82,
     backgroundColor: colors.surfaceSecondary,
     borderRadius: radii.md,
     padding: 13,

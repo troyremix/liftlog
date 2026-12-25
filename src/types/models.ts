@@ -71,6 +71,8 @@ export interface ProgressPhoto {
   note?: string;
 }
 
+export type VoiceAIProvider = 'gemini' | 'groq' | 'openai' | 'offline';
+
 export interface ReminderSettings {
   enabled: boolean;
   /** iOS UNCalendarNotificationTrigger weekday: 1=周日, 2=周一 ... 7=周六 */
@@ -83,6 +85,13 @@ export interface ReminderSettings {
   keepAwake: boolean;
   dailyStepGoal: number;
   vaultLocked: boolean;
+  // AI Voice Recording Engine (100% stored locally on device)
+  voiceProvider: VoiceAIProvider;
+  geminiApiKey: string;
+  geminiModel: string;
+  whisperApiKey: string;
+  whisperBaseUrl: string;
+  whisperModel: string;
 }
 
 export interface ActiveRestTimer {

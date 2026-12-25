@@ -43,12 +43,26 @@ interface AliasEntry {
 }
 
 const BILINGUAL_ALIASES: AliasEntry[] = [
-  // 胸
+  // 胸 (+ Chinese ASR homophone typo tolerance for 卧推 -> 我推/握推/卧退/我退/沃推/窝推)
   { alias: '平板杠铃卧推', exerciseId: 'ex-bench-barbell' },
   { alias: '杠铃平板卧推', exerciseId: 'ex-bench-barbell' },
   { alias: '杠铃卧推', exerciseId: 'ex-bench-barbell' },
+  { alias: '杠铃我推', exerciseId: 'ex-bench-barbell' },
+  { alias: '杠铃握推', exerciseId: 'ex-bench-barbell' },
   { alias: '平板卧推', exerciseId: 'ex-bench-barbell' },
+  { alias: '平板我推', exerciseId: 'ex-bench-barbell' },
+  { alias: '平板握推', exerciseId: 'ex-bench-barbell' },
+  { alias: '平板推', exerciseId: 'ex-bench-barbell' },
   { alias: '卧推', exerciseId: 'ex-bench-barbell' },
+  { alias: '我推', exerciseId: 'ex-bench-barbell' },
+  { alias: '握推', exerciseId: 'ex-bench-barbell' },
+  { alias: '卧退', exerciseId: 'ex-bench-barbell' },
+  { alias: '我退', exerciseId: 'ex-bench-barbell' },
+  { alias: '沃推', exerciseId: 'ex-bench-barbell' },
+  { alias: '窝推', exerciseId: 'ex-bench-barbell' },
+  { alias: '俄推', exerciseId: 'ex-bench-barbell' },
+  { alias: '卧腿', exerciseId: 'ex-bench-barbell' },
+  { alias: '平推', exerciseId: 'ex-bench-barbell' },
   { alias: 'flat barbell bench press', exerciseId: 'ex-bench-barbell' },
   { alias: 'barbell bench press', exerciseId: 'ex-bench-barbell' },
   { alias: 'flat bench press', exerciseId: 'ex-bench-barbell' },
@@ -59,7 +73,12 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: '上斜哑铃卧推', exerciseId: 'ex-incline-db' },
   { alias: '哑铃上斜卧推', exerciseId: 'ex-incline-db' },
   { alias: '上斜卧推', exerciseId: 'ex-incline-db' },
+  { alias: '上斜我推', exerciseId: 'ex-incline-db' },
+  { alias: '上斜握推', exerciseId: 'ex-incline-db' },
+  { alias: '上鞋卧推', exerciseId: 'ex-incline-db' },
+  { alias: '上写卧推', exerciseId: 'ex-incline-db' },
   { alias: '上斜哑铃', exerciseId: 'ex-incline-db' },
+  { alias: '上斜推', exerciseId: 'ex-incline-db' },
   { alias: 'incline dumbbell bench press', exerciseId: 'ex-incline-db' },
   { alias: 'incline dumbbell press', exerciseId: 'ex-incline-db' },
   { alias: 'incline db press', exerciseId: 'ex-incline-db' },
@@ -85,20 +104,31 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: 'parallel bar dips', exerciseId: 'ex-dips' },
   { alias: 'dips', exerciseId: 'ex-dips' },
 
-  // 背
+  // 背 (+ Chinese ASR homophones)
   { alias: '传统杠铃硬拉', exerciseId: 'ex-deadlift' },
   { alias: '传统硬拉', exerciseId: 'ex-deadlift' },
   { alias: '杠铃硬拉', exerciseId: 'ex-deadlift' },
+  { alias: '杠铃应拉', exerciseId: 'ex-deadlift' },
   { alias: '硬拉', exerciseId: 'ex-deadlift' },
+  { alias: '应拉', exerciseId: 'ex-deadlift' },
+  { alias: '影拉', exerciseId: 'ex-deadlift' },
+  { alias: '印拉', exerciseId: 'ex-deadlift' },
+  { alias: '硬啦', exerciseId: 'ex-deadlift' },
   { alias: 'conventional deadlift', exerciseId: 'ex-deadlift' },
   { alias: 'barbell deadlift', exerciseId: 'ex-deadlift' },
   { alias: 'deadlifts', exerciseId: 'ex-deadlift' },
   { alias: 'deadlift', exerciseId: 'ex-deadlift' },
 
   { alias: '引体向上', exerciseId: 'ex-pullup' },
+  { alias: '隐体向上', exerciseId: 'ex-pullup' },
+  { alias: '影体向上', exerciseId: 'ex-pullup' },
+  { alias: '印体向上', exerciseId: 'ex-pullup' },
+  { alias: '引题向上', exerciseId: 'ex-pullup' },
   { alias: '正手引体', exerciseId: 'ex-pullup' },
   { alias: '反手引体', exerciseId: 'ex-pullup' },
   { alias: '引体', exerciseId: 'ex-pullup' },
+  { alias: '隐体', exerciseId: 'ex-pullup' },
+  { alias: '影体', exerciseId: 'ex-pullup' },
   { alias: 'pull-ups', exerciseId: 'ex-pullup' },
   { alias: 'pull ups', exerciseId: 'ex-pullup' },
   { alias: 'pullups', exerciseId: 'ex-pullup' },
@@ -109,6 +139,9 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
 
   { alias: '宽握高位下拉', exerciseId: 'ex-lat-pulldown' },
   { alias: '高位下拉', exerciseId: 'ex-lat-pulldown' },
+  { alias: '高位下啦', exerciseId: 'ex-lat-pulldown' },
+  { alias: '高危下拉', exerciseId: 'ex-lat-pulldown' },
+  { alias: '高维下拉', exerciseId: 'ex-lat-pulldown' },
   { alias: '下拉', exerciseId: 'ex-lat-pulldown' },
   { alias: 'lat pulldowns', exerciseId: 'ex-lat-pulldown' },
   { alias: 'lat pulldown', exerciseId: 'ex-lat-pulldown' },
@@ -116,6 +149,7 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
 
   { alias: '俯身杠铃划船', exerciseId: 'ex-barbell-row' },
   { alias: '杠铃划船', exerciseId: 'ex-barbell-row' },
+  { alias: '杠铃花船', exerciseId: 'ex-barbell-row' },
   { alias: '俯身划船', exerciseId: 'ex-barbell-row' },
   { alias: 'bent over barbell row', exerciseId: 'ex-barbell-row' },
   { alias: 'bent over row', exerciseId: 'ex-barbell-row' },
@@ -126,16 +160,24 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: '坐姿划船', exerciseId: 'ex-seated-row' },
   { alias: '绳索划船', exerciseId: 'ex-seated-row' },
   { alias: '划船', exerciseId: 'ex-seated-row' },
+  { alias: '花船', exerciseId: 'ex-seated-row' },
+  { alias: '华船', exerciseId: 'ex-seated-row' },
+  { alias: '画船', exerciseId: 'ex-seated-row' },
   { alias: 'seated cable row', exerciseId: 'ex-seated-row' },
   { alias: 'seated row', exerciseId: 'ex-seated-row' },
   { alias: 'cable row', exerciseId: 'ex-seated-row' },
   { alias: 'rows', exerciseId: 'ex-seated-row' },
 
-  // 腿
+  // 腿 (+ homophones)
   { alias: '杠铃深蹲', exerciseId: 'ex-squat' },
+  { alias: '杠铃身蹲', exerciseId: 'ex-squat' },
   { alias: '颈后深蹲', exerciseId: 'ex-squat' },
   { alias: '自由深蹲', exerciseId: 'ex-squat' },
   { alias: '深蹲', exerciseId: 'ex-squat' },
+  { alias: '身蹲', exerciseId: 'ex-squat' },
+  { alias: '申蹲', exerciseId: 'ex-squat' },
+  { alias: '神蹲', exerciseId: 'ex-squat' },
+  { alias: '深顿', exerciseId: 'ex-squat' },
   { alias: 'barbell back squat', exerciseId: 'ex-squat' },
   { alias: 'barbell squat', exerciseId: 'ex-squat' },
   { alias: 'back squats', exerciseId: 'ex-squat' },
@@ -150,6 +192,7 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: 'leg press', exerciseId: 'ex-leg-press' },
 
   { alias: '罗马尼亚硬拉', exerciseId: 'ex-rdl' },
+  { alias: '罗马尼亚应拉', exerciseId: 'ex-rdl' },
   { alias: '直腿硬拉', exerciseId: 'ex-rdl' },
   { alias: 'romanian deadlifts', exerciseId: 'ex-rdl' },
   { alias: 'romanian deadlift', exerciseId: 'ex-rdl' },
@@ -164,16 +207,21 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: '站姿提踵', exerciseId: 'ex-calf-raise' },
   { alias: '坐姿提踵', exerciseId: 'ex-calf-raise' },
   { alias: '提踵', exerciseId: 'ex-calf-raise' },
+  { alias: '提重', exerciseId: 'ex-calf-raise' },
+  { alias: '提中', exerciseId: 'ex-calf-raise' },
   { alias: 'calf raises', exerciseId: 'ex-calf-raise' },
   { alias: 'calf raise', exerciseId: 'ex-calf-raise' },
 
-  // 肩
+  // 肩 (+ homophones)
   { alias: '坐姿哑铃推举', exerciseId: 'ex-ohp' },
   { alias: '哑铃推举', exerciseId: 'ex-ohp' },
   { alias: '杠铃推举', exerciseId: 'ex-ohp' },
   { alias: '站姿推举', exerciseId: 'ex-ohp' },
   { alias: '肩推', exerciseId: 'ex-ohp' },
+  { alias: '肩退', exerciseId: 'ex-ohp' },
   { alias: '推举', exerciseId: 'ex-ohp' },
+  { alias: '退举', exerciseId: 'ex-ohp' },
+  { alias: '推局', exerciseId: 'ex-ohp' },
   { alias: 'seated dumbbell shoulder press', exerciseId: 'ex-ohp' },
   { alias: 'dumbbell shoulder press', exerciseId: 'ex-ohp' },
   { alias: 'shoulder press', exerciseId: 'ex-ohp' },
@@ -183,6 +231,10 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
 
   { alias: '哑铃侧平举', exerciseId: 'ex-lateral-raise' },
   { alias: '侧平举', exerciseId: 'ex-lateral-raise' },
+  { alias: '测平举', exerciseId: 'ex-lateral-raise' },
+  { alias: '策平举', exerciseId: 'ex-lateral-raise' },
+  { alias: '册平举', exerciseId: 'ex-lateral-raise' },
+  { alias: '侧瓶举', exerciseId: 'ex-lateral-raise' },
   { alias: 'dumbbell lateral raises', exerciseId: 'ex-lateral-raise' },
   { alias: 'lateral raises', exerciseId: 'ex-lateral-raise' },
   { alias: 'lateral raise', exerciseId: 'ex-lateral-raise' },
@@ -194,12 +246,16 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: 'face pulls', exerciseId: 'ex-face-pull' },
   { alias: 'face pull', exerciseId: 'ex-face-pull' },
 
-  // 手臂
+  // 手臂 (+ homophones)
   { alias: '杠铃二头弯举', exerciseId: 'ex-barbell-curl' },
   { alias: '哑铃二头弯举', exerciseId: 'ex-barbell-curl' },
   { alias: '二头弯举', exerciseId: 'ex-barbell-curl' },
+  { alias: '二头万举', exerciseId: 'ex-barbell-curl' },
   { alias: '杠铃弯举', exerciseId: 'ex-barbell-curl' },
   { alias: '弯举', exerciseId: 'ex-barbell-curl' },
+  { alias: '万举', exerciseId: 'ex-barbell-curl' },
+  { alias: '晚举', exerciseId: 'ex-barbell-curl' },
+  { alias: '玩举', exerciseId: 'ex-barbell-curl' },
   { alias: 'barbell bicep curls', exerciseId: 'ex-barbell-curl' },
   { alias: 'barbell curls', exerciseId: 'ex-barbell-curl' },
   { alias: 'barbell curl', exerciseId: 'ex-barbell-curl' },
@@ -214,6 +270,7 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
 
   { alias: '绳索三头下压', exerciseId: 'ex-tricep-pushdown' },
   { alias: '三头下压', exerciseId: 'ex-tricep-pushdown' },
+  { alias: '三头下呀', exerciseId: 'ex-tricep-pushdown' },
   { alias: '绳索下压', exerciseId: 'ex-tricep-pushdown' },
   { alias: '下压', exerciseId: 'ex-tricep-pushdown' },
   { alias: 'tricep pushdowns', exerciseId: 'ex-tricep-pushdown' },
@@ -222,8 +279,10 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: 'pushdowns', exerciseId: 'ex-tricep-pushdown' },
   { alias: 'pushdown', exerciseId: 'ex-tricep-pushdown' },
 
-  // 核心
+  // 核心 (+ homophones)
   { alias: '悬垂举腿', exerciseId: 'ex-hanging-raise' },
+  { alias: '玄垂举腿', exerciseId: 'ex-hanging-raise' },
+  { alias: '悬锤举腿', exerciseId: 'ex-hanging-raise' },
   { alias: '举腿', exerciseId: 'ex-hanging-raise' },
   { alias: 'hanging leg raises', exerciseId: 'ex-hanging-raise' },
   { alias: 'hanging leg raise', exerciseId: 'ex-hanging-raise' },
@@ -232,6 +291,8 @@ const BILINGUAL_ALIASES: AliasEntry[] = [
   { alias: '跪姿绳索卷腹', exerciseId: 'ex-cable-crunch' },
   { alias: '绳索卷腹', exerciseId: 'ex-cable-crunch' },
   { alias: '卷腹', exerciseId: 'ex-cable-crunch' },
+  { alias: '卷付', exerciseId: 'ex-cable-crunch' },
+  { alias: '卷服', exerciseId: 'ex-cable-crunch' },
   { alias: 'cable crunches', exerciseId: 'ex-cable-crunch' },
   { alias: 'cable crunch', exerciseId: 'ex-cable-crunch' },
   { alias: 'crunches', exerciseId: 'ex-cable-crunch' },
@@ -298,8 +359,10 @@ function chineseTokenToNumber(token: string): number | null {
 }
 
 function normalizeSpokenNumbers(text: string): string {
-  // Replace Chinese numbers ONLY when adjacent to fitness units or clearly numeric contexts
-  let out = text;
+  // Fix common Chinese speech-recognition typos for fitness units first
+  let out = text
+    .replace(/功斤|公金|公进/g, '公斤')
+    .replace(/(\d+|[零一二两三四五六七八九十百]+)\s*[绑帮](?![助忙])/g, '$1磅');
 
   // English basic spoken numbers before units/sets/reps/days
   const enWords: Record<string, string> = {

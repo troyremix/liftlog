@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -16,7 +18,9 @@ import {
   sendTestNotification,
   speakText,
 } from '../services/nativeServices';
+import { testVoiceAIConnection } from '../services/aiVoiceService';
 import { isNativeLiquidGlassSupported } from '../components/LiquidGlassSurface';
+import { VoiceAIProvider } from '../types/models';
 import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 // Display Mon -> Sun while preserving iOS UNCalendarNotificationTrigger weekday (1=Sun..7=Sat)
@@ -33,10 +37,52 @@ const WEEKDAY_OPTIONS = [
 const REST_OPTIONS = [60, 90, 120, 150, 180];
 const STEP_GOALS = [6000, 8000, 10000, 12000];
 
+const VOICE_PROVIDERS: { key: VoiceAIProvider; label: string }[] = [
+  { key: 'gemini', label: 'Gemini' },
+  { key: 'groq', label: 'Groq 免费' },
+  { key: 'openai', label: 'OpenAI' },
+  { key: 'offline', label: '纯离线' },
+];
+
 export const SettingsScreen: React.FC = () => {
   const { settings, updateSettings, loadDemoData, clearAllData } = useApp();
   const [testingNotif, setTestingNotif] = useState(false);
+  const [testingAI, setTestingAI] = useState(false);
+  const [showKey, setShowKey] = useState(false);
   const liquidGlassActive = isNativeLiquidGlassSupported();
+
+  const handleSelectProvider = (provider: VoiceAIProvider) => {
+    hapticTap(settings.hapticsEnabled);
+    if (provider === 'groq') {
+      void updateSettings({
+        voiceProvider: 'groq',
+        whisperBaseUrl: 'https://api.groq.com/openai/v1',
+        whisperModel: 'whisper-large-v3-turbo',
+      });
+    } else if (provider === 'openai') {
+      void updateSettings({
+        voiceProvider: 'openai',
+        whisperBaseUrl:
+          settings.whisperBaseUrl && !settings.whisperBaseUrl.includes('groq.com')
+            ? settings.whisperBaseUrl
+            : 'https://api.openai.com/v1',
+        whisperModel:
+          settings.whisperModel && !settings.whisperModel.includes('turbo')
+            ? settings.whisperModel
+            : 'whisper-1',
+      });
+    } else {
+      void updateSettings({ voiceProvider: provider });
+    }
+  };
+
+  const handleTestVoiceAI = async () => {
+    hapticTap(settings.hapticsEnabled);
+    setTestingAI(true);
+    const res = await testVoiceAIConnection(settings);
+    setTestingAI(false);
+    Alert.alert(res.ok ? 'AI 语音引擎连接成功' : '连接测试未通过', res.message);
+  };
 
   const toggleWeekday = async (dayVal: number) => {
     hapticTap(settings.hapticsEnabled);
@@ -86,6 +132,168 @@ export const SettingsScreen: React.FC = () => {
     <View style={styles.root}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.largeTitle}>设置与提醒</Text>
+
+        {/* Section 0: AI Voice Engine Configuration */}
+        <Text style={styles.sectionTitle}>AI 语音识别引擎（中英混说 · 无视英文系统）</Text>
+        <View style={styles.groupCard}>
+          <View style={styles.blockSectionTop}>
+            <Text style={styles.miniLabel}>选择语音方案（推荐 Gemini 免费原声直出）</Text>
+            <View style={styles.pillsRow}>
+              {VOICE_PROVIDERS.map((p) => {
+                const active = settings.voiceProvider === p.key;
+                return (
+                  <TouchableOpacity
+                    key={p.key}
+                    style={[styles.pillChoice, active && styles.pillChoiceActive]}
+                    onPress={() => handleSelectProvider(p.key)}
+                  >
+                    <Text style={[styles.pillChoiceText, active && styles.pillChoiceTextActive]}>
+                      {p.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {settings.voiceProvider === 'gemini' && (
+            <>
+              <View style={[styles.keyFieldWrap, styles.rowBorder]}>
+                <View style={styles.keyLabelRow}>
+                  <Text style={styles.rowTitle}>Gemini API Key</Text>
+                  <TouchableOpacity onPress={() => setShowKey((v) => !v)} hitSlop={8}>
+                    <Ionicons
+                      name={showKey ? 'eye-off-outline' : 'eye-outline'}
+                      size={18}
+                      color={colors.tertiaryLabel}
+                    />
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  style={styles.keyInput}
+                  value={settings.geminiApiKey}
+                  onChangeText={(txt) => {
+                    void updateSettings({ geminiApiKey: txt.trim() });
+                  }}
+                  placeholder="粘贴 Google AI Studio 免费 Key (AIza...)"
+                  placeholderTextColor={colors.quaternaryLabel}
+                  secureTextEntry={!showKey}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={styles.helperCaption}>
+                  在 aistudio.google.com 免费获取。App 直接发送录音给 Gemini 结合动作库听原声，识别「卧推」等健身术语最准。密钥仅存在本机。
+                </Text>
+              </View>
+
+              <View style={[styles.row, styles.rowBorder]}>
+                <Text style={styles.rowTitle}>模型名称</Text>
+                <TextInput
+                  style={styles.inlineConfigInput}
+                  value={settings.geminiModel}
+                  onChangeText={(txt) => {
+                    void updateSettings({ geminiModel: txt.trim() });
+                  }}
+                  placeholder="gemini-2.5-flash"
+                  placeholderTextColor={colors.quaternaryLabel}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+            </>
+          )}
+
+          {(settings.voiceProvider === 'groq' || settings.voiceProvider === 'openai') && (
+            <>
+              <View style={[styles.keyFieldWrap, styles.rowBorder]}>
+                <View style={styles.keyLabelRow}>
+                  <Text style={styles.rowTitle}>
+                    {settings.voiceProvider === 'groq' ? 'Groq API Key' : 'OpenAI / 兼容 API Key'}
+                  </Text>
+                  <TouchableOpacity onPress={() => setShowKey((v) => !v)} hitSlop={8}>
+                    <Ionicons
+                      name={showKey ? 'eye-off-outline' : 'eye-outline'}
+                      size={18}
+                      color={colors.tertiaryLabel}
+                    />
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  style={styles.keyInput}
+                  value={settings.whisperApiKey}
+                  onChangeText={(txt) => {
+                    void updateSettings({ whisperApiKey: txt.trim() });
+                  }}
+                  placeholder={
+                    settings.voiceProvider === 'groq'
+                      ? '粘贴 console.groq.com 免费 Key (gsk_...)'
+                      : '粘贴 API Key (sk-...)'
+                  }
+                  placeholderTextColor={colors.quaternaryLabel}
+                  secureTextEntry={!showKey}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={styles.helperCaption}>
+                  自动携带中英文健身热词提示词（卧推/深蹲/硬拉/引体向上…）调用 Whisper 转写，再进入本地解析。
+                </Text>
+              </View>
+
+              <View style={[styles.row, styles.rowBorder]}>
+                <Text style={styles.rowTitle}>接口地址</Text>
+                <TextInput
+                  style={styles.inlineConfigInput}
+                  value={settings.whisperBaseUrl}
+                  onChangeText={(txt) => {
+                    void updateSettings({ whisperBaseUrl: txt.trim() });
+                  }}
+                  placeholder="https://api.groq.com/openai/v1"
+                  placeholderTextColor={colors.quaternaryLabel}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+
+              <View style={[styles.row, styles.rowBorder]}>
+                <Text style={styles.rowTitle}>语音模型</Text>
+                <TextInput
+                  style={styles.inlineConfigInput}
+                  value={settings.whisperModel}
+                  onChangeText={(txt) => {
+                    void updateSettings({ whisperModel: txt.trim() });
+                  }}
+                  placeholder="whisper-large-v3-turbo"
+                  placeholderTextColor={colors.quaternaryLabel}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+            </>
+          )}
+
+          {settings.voiceProvider === 'offline' ? (
+            <View style={[styles.keyFieldWrap, styles.rowBorder]}>
+              <Text style={styles.helperCaption}>
+                纯离线模式已开启健身高频同音错字容错（如「我推/握推/卧退」自动匹配「平板杠铃卧推」，「身蹲」匹配「杠铃深蹲」，「应拉」匹配「硬拉」）。
+              </Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={[styles.row, styles.rowBorder]}
+              disabled={testingAI}
+              onPress={handleTestVoiceAI}
+            >
+              <Text style={styles.actionBlueText}>
+                {testingAI ? '正在测试连接…' : '测试 AI 语音引擎连接'}
+              </Text>
+              {testingAI ? (
+                <ActivityIndicator size="small" color={colors.blue} />
+              ) : (
+                <Ionicons name="checkmark-circle-outline" size={18} color={colors.blue} />
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
 
         {/* Section 1: Training Day Schedule Notifications */}
         <Text style={styles.sectionTitle}>训练日定时通知</Text>
@@ -410,6 +618,36 @@ const styles = StyleSheet.create({
   groupCard: {
     ...ceramicCard,
     paddingHorizontal: 16,
+  },
+  keyFieldWrap: {
+    paddingVertical: 12,
+    gap: 8,
+  },
+  keyLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  keyInput: {
+    backgroundColor: colors.surfaceSecondary,
+    borderRadius: radii.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.label,
+  },
+  inlineConfigInput: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.secondaryLabel,
+    marginLeft: 12,
+  },
+  helperCaption: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.tertiaryLabel,
   },
   statusBadge: {
     paddingHorizontal: 10,
