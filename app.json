@@ -3,7 +3,7 @@
     "name": "LiftLog",
     "slug": "liftlog",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "splash": {
@@ -12,7 +12,8 @@
       "backgroundColor": "#F7F1E8"
     },
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
+      "requireFullScreen": false,
       "bundleIdentifier": "com.liftlog.fitness",
       "infoPlist": {
         "NSCameraUsageDescription": "LiftLog 需要使用相机拍摄身材打卡照片，所有照片仅保存在你的 iPhone 本地。",

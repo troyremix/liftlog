@@ -22,6 +22,7 @@ import {
 } from '../services/nativeServices';
 import { testVoiceAIConnection } from '../services/aiVoiceService';
 import { isNativeLiquidGlassSupported } from '../components/LiquidGlassSurface';
+import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import { VoiceAIProvider } from '../types/models';
 import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
@@ -52,6 +53,25 @@ export const SettingsScreen: React.FC = () => {
   const [testingAI, setTestingAI] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const liquidGlassActive = isNativeLiquidGlassSupported();
+  const layout = useAdaptiveLayout();
+
+  const hingeStatusSummary = layout.hinge
+    ? `已感应折叠铰链：${
+        layout.hinge.status === 'fullyOpen'
+          ? '完全展开'
+          : layout.hinge.status === 'partiallyOpen'
+            ? '半开悬停'
+            : layout.hinge.status === 'closed'
+              ? '合盖外屏'
+              : '未知姿态'
+      }（${Math.round(layout.hinge.angle)}°）`
+    : layout.hingeAPISupported
+      ? 'UIHingeInteraction 已就绪 · 当前为非折叠直板设备'
+      : '已接入 expo-hinge（iPhone Duo / iOS 27.1+ 自动激活）';
+
+  const sideRailSummary = layout.verticalBarEdge
+    ? ` · 侧边栏位于${layout.verticalBarEdge === 'leading' ? '左侧' : '右侧'}`
+    : '';
 
   const handleSelectProvider = (provider: VoiceAIProvider) => {
     hapticTap(settings.hapticsEnabled);
@@ -133,10 +153,19 @@ export const SettingsScreen: React.FC = () => {
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: layout.horizontalPadding },
+        ]}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
       >
+        <View
+          style={[
+            styles.adaptiveContainer,
+            layout.isSplitLayout && { maxWidth: 740 },
+          ]}
+        >
         <Text style={styles.largeTitle}>设置与提醒</Text>
 
         {/* Editorial Studio Status Banner (breaks out of generic iOS Settings look) */}
@@ -529,8 +558,8 @@ export const SettingsScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Section 4: Visual Material Engine */}
-        <Text style={styles.sectionTitle}>界面材质引擎</Text>
+        {/* Section 4: Device & Native Engine Adaptation */}
+        <Text style={styles.sectionTitle}>设备分辨率与原生引擎适配</Text>
         <View style={styles.groupCard}>
           <View style={styles.row}>
             <View style={styles.rowLeft}>
@@ -561,6 +590,53 @@ export const SettingsScreen: React.FC = () => {
                 ]}
               >
                 {liquidGlassActive ? '已激活' : '已适配'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={[styles.row, styles.rowBorder]}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, { backgroundColor: colors.amberSoft }]}>
+                <Ionicons name="tablet-landscape-outline" size={16} color={colors.amber} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>
+                  iPhone Duo & iPad mini 8 原生分辨率
+                </Text>
+                <Text style={styles.rowSub}>
+                  当前画布 {layout.windowWidth}×{layout.windowHeight}pt · {layout.layoutLabel}
+                  {sideRailSummary}
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: colors.greenSoft }]}>
+              <Text style={[styles.statusBadgeText, { color: colors.green }]}>原生</Text>
+            </View>
+          </View>
+
+          <View style={[styles.row, styles.rowBorder]}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.iconBox, { backgroundColor: colors.indigoSoft }]}>
+                <Ionicons name="phone-portrait-outline" size={16} color={colors.indigo} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>折叠铰链与侧边栏感知（iOS 27.1+）</Text>
+                <Text style={styles.rowSub}>{hingeStatusSummary}</Text>
+              </View>
+            </View>
+            <View
+              style={[
+                styles.statusBadge,
+                { backgroundColor: layout.hinge ? colors.greenSoft : colors.amberSoft },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusBadgeText,
+                  { color: layout.hinge ? colors.green : colors.amber },
+                ]}
+              >
+                {layout.hinge ? `${Math.round(layout.hinge.angle)}°` : '已接入'}
               </Text>
             </View>
           </View>
@@ -611,8 +687,9 @@ export const SettingsScreen: React.FC = () => {
         </View>
 
         <Text style={styles.footerText}>
-          LiftLog 铁记 v1.0.0 · 100% 本地离线存储{'\n'}所有训练记录与身材照片仅保存在你的 iPhone 本机
+          LiftLog 铁记 v1.0.0 · 100% 本地离线存储{'\n'}所有训练记录与身材照片仅保存在你的 iPhone / iPad 本机
         </Text>
+        </View>
       </ScrollView>
     </View>
   );
@@ -624,9 +701,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   content: {
-    paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: Platform.OS === 'ios' ? 40 : 120,
+    alignItems: 'center',
+  },
+  adaptiveContainer: {
+    width: '100%',
   },
   largeTitle: {
     fontSize: 34,

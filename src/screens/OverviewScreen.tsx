@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store/AppContext';
 import { VO2MaxCard } from '../components/VO2MaxCard';
 import { ScalePressable } from '../components/ScalePressable';
+import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import { hapticSelection, hapticTap } from '../services/nativeServices';
 import { TabKey } from '../types/models';
 import { colors, radii } from '../theme/appleTheme';
@@ -64,6 +65,18 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
 
   const [query, setQuery] = useState('');
   const [selectedExId, setSelectedExId] = useState<string>('ex-bench-barbell');
+  const layout = useAdaptiveLayout();
+
+  const hingeBadgeText = useMemo(() => {
+    if (!layout.hinge) return null;
+    if (layout.hinge.status === 'partiallyOpen') {
+      return `悬停 ${Math.round(layout.hinge.angle)}°`;
+    }
+    if (layout.hinge.status === 'fullyOpen') {
+      return 'DUO 展开';
+    }
+    return null;
+  }, [layout.hinge]);
 
   const todayLabel = useMemo(() => {
     const now = new Date();
@@ -112,11 +125,20 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: layout.horizontalPadding },
+        ]}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        <View
+          style={[
+            styles.adaptiveContainer,
+            layout.isSplitLayout && { maxWidth: layout.maxContentWidth },
+          ]}
+        >
         {/* Editorial Warm Header */}
         <View style={styles.header}>
           <View>
@@ -150,7 +172,9 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
             </TouchableOpacity>
           ) : (
             <View style={styles.solarEditionBadge}>
-              <Text style={styles.solarEditionText}>SOLAR</Text>
+              <Text style={styles.solarEditionText}>
+                {hingeBadgeText || (layout.isSplitLayout ? 'SOLAR · WIDE' : 'SOLAR')}
+              </Text>
             </View>
           )}
         </View>
@@ -197,13 +221,16 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
           </LinearGradient>
         </ScalePressable>
 
-        {/* FOCUS 2: Warm Champagne-Amber Sculptural PR Showcase */}
-        <LinearGradient
-          colors={[colors.amberCardTop, colors.amberCardBottom]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0.9, y: 1 }}
-          style={styles.prCard}
-        >
+        {/* FOCUS 2 & 3: Crease-safe side-by-side split on iPhone Duo unfolded & iPad mini 8 */}
+        <View style={layout.isSplitLayout ? styles.splitColumns : styles.stackedColumns}>
+          <View style={layout.isSplitLayout ? styles.splitPane : undefined}>
+            {/* FOCUS 2: Warm Champagne-Amber Sculptural PR Showcase */}
+            <LinearGradient
+              colors={[colors.amberCardTop, colors.amberCardBottom]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.9, y: 1 }}
+              style={styles.prCard}
+            >
           <View style={styles.cardHeader}>
             <View style={styles.titleGroup}>
               <View style={styles.trophyBadge}>
@@ -377,10 +404,15 @@ export const OverviewScreen: React.FC<OverviewScreenProps> = ({ onNavigateTab, o
               );
             })}
           </View>
-        </LinearGradient>
+            </LinearGradient>
+          </View>
 
-        {/* FOCUS 3: Full-Bleed Berry-Coral Atmospheric Apple Health VO2max Card */}
-        <VO2MaxCard />
+          <View style={layout.isSplitLayout ? styles.splitPane : undefined}>
+            {/* FOCUS 3: Full-Bleed Berry-Coral Atmospheric Apple Health VO2max Card */}
+            <VO2MaxCard />
+          </View>
+        </View>
+        </View>
       </ScrollView>
     </View>
   );
@@ -392,10 +424,25 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   content: {
-    paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 40 : 120,
+    alignItems: 'center',
+  },
+  adaptiveContainer: {
+    width: '100%',
     gap: 16,
+  },
+  stackedColumns: {
+    gap: 16,
+  },
+  splitColumns: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 20,
+  },
+  splitPane: {
+    flex: 1,
+    minWidth: 0,
   },
   header: {
     flexDirection: 'row',

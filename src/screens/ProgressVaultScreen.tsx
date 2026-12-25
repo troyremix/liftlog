@@ -26,6 +26,7 @@ import {
 import { PhotoTag, ProgressPhoto } from '../types/models';
 import { LiquidGlassView } from '../components/LiquidGlassSurface';
 import { ScalePressable } from '../components/ScalePressable';
+import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import { ceramicCard, colors, radii } from '../theme/appleTheme';
 
 const PHOTO_TAGS: PhotoTag[] = ['正面', '侧面', '背面', '状态'];
@@ -37,6 +38,9 @@ function formatDate(iso: string): string {
 
 export const ProgressVaultScreen: React.FC = () => {
   const { photos, bodyMetrics, settings, addProgressPhoto, deleteProgressPhoto } = useApp();
+  const layout = useAdaptiveLayout();
+  const tileWidthPct =
+    layout.galleryColumns >= 4 ? '23.6%' : layout.galleryColumns === 3 ? '31.8%' : '48.3%';
 
   const [bioInfo, setBioInfo] = useState<BiometricInfo>({
     supported: true,
@@ -183,12 +187,12 @@ export const ProgressVaultScreen: React.FC = () => {
   // --- LOCKED BIOMETRIC PRIVACY VIEW (Liquid Glass Shield) ---
   if (settings.vaultLocked && !unlocked) {
     return (
-      <View style={styles.lockedRoot}>
+      <View style={[styles.lockedRoot, { paddingHorizontal: layout.horizontalPadding }]}>
         <LiquidGlassView
           borderRadius={30}
           glassEffectStyle="regular"
           isInteractive={false}
-          style={styles.lockGlass}
+          style={[styles.lockGlass, { maxWidth: 460, alignSelf: 'center' }]}
         >
           <View style={styles.lockCard}>
             <View style={styles.lockIconHalo}>
@@ -215,10 +219,19 @@ export const ProgressVaultScreen: React.FC = () => {
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: layout.horizontalPadding },
+        ]}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
       >
+        <View
+          style={[
+            styles.adaptiveContainer,
+            layout.isSplitLayout && { maxWidth: layout.maxContentWidth },
+          ]}
+        >
         {/* Header */}
         <View style={styles.headerRow}>
           <Text style={styles.largeTitle}>身材相册</Text>
@@ -317,6 +330,7 @@ export const ProgressVaultScreen: React.FC = () => {
                   key={photo.id}
                   style={[
                     styles.photoTile,
+                    { width: tileWidthPct },
                     selectedIdx !== -1 && styles.photoTileSelected,
                   ]}
                   activeOpacity={0.86}
@@ -344,6 +358,7 @@ export const ProgressVaultScreen: React.FC = () => {
             })}
           </View>
         )}
+        </View>
       </ScrollView>
 
       {/* Confirm & Tag New Photo Modal */}
@@ -605,9 +620,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   content: {
-    paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: Platform.OS === 'ios' ? 40 : 120,
+    alignItems: 'center',
+  },
+  adaptiveContainer: {
+    width: '100%',
     gap: 14,
   },
   headerRow: {

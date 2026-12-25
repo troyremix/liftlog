@@ -46,8 +46,9 @@ const FALLBACK_TABS: FallbackTabConfig[] = [
 ];
 
 const IS_IOS = Platform.OS === 'ios';
-const IS_IOS_26_PLUS =
-  IS_IOS && parseInt(String(Platform.Version).split('.')[0], 10) >= 26;
+const IOS_MAJOR_VERSION = IS_IOS ? parseInt(String(Platform.Version).split('.')[0], 10) : 0;
+const IS_IOS_26_PLUS = IS_IOS && IOS_MAJOR_VERSION >= 26;
+const IS_IOS_27_PLUS = IS_IOS && IOS_MAJOR_VERSION >= 27;
 
 const MainShell: React.FC = () => {
   const [navState, setNavState] = useState<{
@@ -138,16 +139,16 @@ const MainShell: React.FC = () => {
 
   return (
     <View style={styles.appRoot}>
-      <StatusBar style="dark" />
+      <StatusBar style="dark" verticalBarBehaviorIOS="automatic" />
       {/* Single shared pearl-sky daylight backdrop refracted by Apple's native Liquid Glass UITabBar */}
       <AmbientCanvas />
 
       {IS_IOS ? (
         /**
          * 100% Genuine Apple UIKit `UITabBarController` via react-native-screens Fabric:
-         * - Authentic iOS 26 floating Liquid Glass tab bar with real finger press-and-drag sliding lens
-         * - Zero JS double-rendering or ghosting
-         * - Native SF Symbols & native iOS 26 `UITabAccessory` for active rest countdown
+         * - Authentic iOS 26/27 floating Liquid Glass tab bar with real finger press-and-drag sliding lens
+         * - Adapts natively to iPhone Duo vertical side rail & iPad mini 8 regular size-class bar/sidebar
+         * - Native SF Symbols & native iOS 26+ `UITabAccessory` for active rest countdown
          */
         <Tabs.Host
           navStateRequest={{
@@ -160,6 +161,8 @@ const MainShell: React.FC = () => {
           onTabSelectionRejected={handleTabSelectionRejected}
           ios={{
             tabBarTintColor: colors.flame,
+            tabBarControllerMode: 'automatic',
+            ...(IS_IOS_27_PLUS ? { tabBarSidebarPreferredPlacement: 'automatic' as const } : {}),
             tabBarMinimizeBehavior: 'never',
             bottomAccessory: hasActiveRestTimer ? renderBottomAccessory : undefined,
             bottomAccessoryHidden: !hasActiveRestTimer,
@@ -169,13 +172,14 @@ const MainShell: React.FC = () => {
             screenKey="overview"
             title="概览"
             animation="none"
+            orientation="inherit"
             style={styles.nativeTabScreen}
             ios={{
               icon: { type: 'sfSymbol', name: 'house' },
               selectedIcon: { type: 'sfSymbol', name: 'house.fill' },
             }}
           >
-            <SafeAreaView style={styles.safeTop} edges={['top']}>
+            <SafeAreaView style={styles.safeTop} edges={['top', 'left', 'right']}>
               <OverviewScreen onNavigateTab={navigateToTab} onOpenVoice={openVoice} />
             </SafeAreaView>
           </Tabs.Screen>
@@ -185,13 +189,14 @@ const MainShell: React.FC = () => {
             title="训练"
             badgeValue={workoutBadge}
             animation="none"
+            orientation="inherit"
             style={styles.nativeTabScreen}
             ios={{
               icon: { type: 'sfSymbol', name: 'dumbbell' },
               selectedIcon: { type: 'sfSymbol', name: 'dumbbell.fill' },
             }}
           >
-            <SafeAreaView style={styles.safeTop} edges={['top']}>
+            <SafeAreaView style={styles.safeTop} edges={['top', 'left', 'right']}>
               <WorkoutScreen onOpenVoice={openVoice} />
             </SafeAreaView>
           </Tabs.Screen>
@@ -200,13 +205,14 @@ const MainShell: React.FC = () => {
             screenKey="body"
             title="体态"
             animation="none"
+            orientation="inherit"
             style={styles.nativeTabScreen}
             ios={{
               icon: { type: 'sfSymbol', name: 'chart.line.uptrend.xyaxis' },
               selectedIcon: { type: 'sfSymbol', name: 'chart.line.uptrend.xyaxis' },
             }}
           >
-            <SafeAreaView style={styles.safeTop} edges={['top']}>
+            <SafeAreaView style={styles.safeTop} edges={['top', 'left', 'right']}>
               <BodyMetricsScreen onOpenVoice={openVoice} />
             </SafeAreaView>
           </Tabs.Screen>
@@ -215,13 +221,14 @@ const MainShell: React.FC = () => {
             screenKey="vault"
             title="相册"
             animation="none"
+            orientation="inherit"
             style={styles.nativeTabScreen}
             ios={{
               icon: { type: 'sfSymbol', name: 'photo.stack' },
               selectedIcon: { type: 'sfSymbol', name: 'photo.stack.fill' },
             }}
           >
-            <SafeAreaView style={styles.safeTop} edges={['top']}>
+            <SafeAreaView style={styles.safeTop} edges={['top', 'left', 'right']}>
               <ProgressVaultScreen />
             </SafeAreaView>
           </Tabs.Screen>
@@ -230,13 +237,14 @@ const MainShell: React.FC = () => {
             screenKey="settings"
             title="设置"
             animation="none"
+            orientation="inherit"
             style={styles.nativeTabScreen}
             ios={{
               icon: { type: 'sfSymbol', name: 'gearshape' },
               selectedIcon: { type: 'sfSymbol', name: 'gearshape.fill' },
             }}
           >
-            <SafeAreaView style={styles.safeTop} edges={['top']}>
+            <SafeAreaView style={styles.safeTop} edges={['top', 'left', 'right']}>
               <SettingsScreen />
             </SafeAreaView>
           </Tabs.Screen>
@@ -300,10 +308,17 @@ const MainShell: React.FC = () => {
         </View>
       )}
 
-      {/* Non-interactive Liquid Glass Confirmation Toast */}
+      {/* Non-interactive Liquid Glass Confirmation Toast (respects Duo side rail insets) */}
       {toastMessage && (
         <View
-          style={[styles.toastWrap, { top: Math.max(insets.top + 8, 56) }]}
+          style={[
+            styles.toastWrap,
+            {
+              top: Math.max(insets.top + 8, 22),
+              left: Math.max(insets.left + 16, 16),
+              right: Math.max(insets.right + 16, 16),
+            },
+          ]}
           pointerEvents="none"
         >
           <LiquidGlassView

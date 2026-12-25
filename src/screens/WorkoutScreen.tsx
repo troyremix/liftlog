@@ -19,6 +19,7 @@ import { AppleLineChart, ChartPoint } from '../components/AppleLineChart';
 import { WorkoutDetailModal } from '../components/WorkoutDetailModal';
 import { LiquidGlassView } from '../components/LiquidGlassSurface';
 import { ScalePressable } from '../components/ScalePressable';
+import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import { hapticTap } from '../services/nativeServices';
 import { MuscleGroup, WorkoutSession } from '../types/models';
 import { ceramicCard, colors, radii } from '../theme/appleTheme';
@@ -86,6 +87,7 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
   const [finishNotes, setFinishNotes] = useState('');
   const [summaryWorkout, setSummaryWorkout] = useState<WorkoutSession | null>(null);
   const [inspectWorkout, setInspectWorkout] = useState<WorkoutSession | null>(null);
+  const layout = useAdaptiveLayout();
 
   useEffect(() => {
     if (!activeWorkout) {
@@ -191,7 +193,12 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Floating Translucent Liquid Glass Session Top Bar */}
-        <View style={styles.sessionTopWrap}>
+        <View
+          style={[
+            styles.sessionTopWrap,
+            layout.isSplitLayout && styles.activeCenteredWrap,
+          ]}
+        >
           <LiquidGlassView borderRadius={26} glassEffectStyle="regular" isInteractive={false} elevated={false}>
             <View style={styles.sessionTopBar}>
               <TouchableOpacity onPress={handleDiscard} style={styles.discardBtn}>
@@ -217,11 +224,16 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
         </View>
 
         <ScrollView
-          contentContainerStyle={styles.activeScroll}
+          contentContainerStyle={[
+            styles.activeScroll,
+            { paddingHorizontal: layout.horizontalPadding },
+            layout.isSplitLayout && styles.activeScrollWide,
+          ]}
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <View style={layout.isSplitLayout ? styles.activeCenteredColumn : styles.fullColumn}>
           {/* Editable Session Title */}
           <TextInput
             style={styles.sessionTitleInput}
@@ -404,9 +416,10 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
                 onOpenVoice();
               }}
             >
-              <Ionicons name="mic" size={18} color={colors.indigo} />
+              <Ionicons name="mic" size={18} color={colors.flame} />
               <Text style={styles.voiceAppendText}>语音追加</Text>
             </TouchableOpacity>
+          </View>
           </View>
         </ScrollView>
 
@@ -587,16 +600,29 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
   }
 
   // --- IDLE WORKOUT HUB ---
+  const templateTileWidth = layout.isWideLandscape ? '23.6%' : '48.3%';
+
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.hubContent}
+        contentContainerStyle={[
+          styles.hubContent,
+          { paddingHorizontal: layout.horizontalPadding },
+        ]}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
       >
+        <View
+          style={[
+            styles.adaptiveContainer,
+            layout.isSplitLayout && { maxWidth: layout.maxContentWidth },
+          ]}
+        >
         <Text style={styles.largeTitle}>力量训练</Text>
 
+        <View style={layout.isSplitLayout ? styles.heroSplitRow : styles.heroStack}>
         <ScalePressable
+          style={layout.isSplitLayout ? styles.splitFlex : undefined}
           scaleTo={0.97}
           onPress={() => {
             hapticTap(settings.hapticsEnabled);
@@ -621,6 +647,7 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
         </ScalePressable>
 
         <ScalePressable
+          style={layout.isSplitLayout ? styles.splitFlex : undefined}
           scaleTo={0.97}
           onPress={() => {
             hapticTap(settings.hapticsEnabled);
@@ -643,6 +670,7 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
             <Ionicons name="chevron-forward" size={17} color="rgba(255, 224, 198, 0.65)" />
           </LinearGradient>
         </ScalePressable>
+        </View>
 
         {/* Split Templates */}
         <Text style={styles.sectionLabel}>精选分化模板</Text>
@@ -655,7 +683,7 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
             return (
               <ScalePressable
                 key={tpl.id}
-                style={styles.templateWrap}
+                style={[styles.templateWrap, { width: templateTileWidth }]}
                 scaleTo={0.96}
                 onPress={() => {
                   hapticTap(settings.hapticsEnabled);
@@ -683,8 +711,10 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
           })}
         </View>
 
+        {/* Volume Curve + History split cleanly on iPhone Duo unfolded & iPad mini 8 */}
+        <View style={layout.isSplitLayout ? styles.bottomSplitRow : styles.heroStack}>
         {/* Volume Curve Card */}
-        <View style={styles.card}>
+        <View style={[styles.card, layout.isSplitLayout && styles.splitFlex]}>
           <Text style={styles.cardTitle}>训练容量曲线</Text>
           <Text style={styles.cardSubtitle}>每次力量训练总负荷（重量 × 次数）</Text>
           <View style={{ marginTop: 12 }}>
@@ -698,7 +728,7 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
         </View>
 
         {/* Full History List */}
-        <View style={styles.card}>
+        <View style={[styles.card, layout.isSplitLayout && styles.splitFlex]}>
           <Text style={styles.cardTitle}>全部历史记录（{workouts.length}）</Text>
           {workouts.length === 0 ? (
             <Text style={styles.emptyListHint}>尚未保存任何训练记录</Text>
@@ -731,6 +761,8 @@ export const WorkoutScreen: React.FC<WorkoutScreenProps> = ({ onOpenVoice }) => 
             })
           )}
         </View>
+        </View>
+        </View>
       </ScrollView>
 
       <WorkoutDetailModal
@@ -751,9 +783,46 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   hubContent: {
-    paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: Platform.OS === 'ios' ? 40 : 120,
+    alignItems: 'center',
+  },
+  adaptiveContainer: {
+    width: '100%',
+    gap: 14,
+  },
+  heroStack: {
+    gap: 14,
+  },
+  heroSplitRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 16,
+  },
+  bottomSplitRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 18,
+  },
+  splitFlex: {
+    flex: 1,
+    minWidth: 0,
+  },
+  activeCenteredWrap: {
+    width: '100%',
+    maxWidth: 780,
+    alignSelf: 'center',
+  },
+  activeScrollWide: {
+    alignItems: 'center',
+  },
+  activeCenteredColumn: {
+    width: '100%',
+    maxWidth: 780,
+    gap: 14,
+  },
+  fullColumn: {
+    width: '100%',
     gap: 14,
   },
   largeTitle: {

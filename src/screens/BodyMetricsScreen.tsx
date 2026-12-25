@@ -17,6 +17,7 @@ import { estimateOneRM, useApp } from '../store/AppContext';
 import { AppleLineChart, ChartPoint } from '../components/AppleLineChart';
 import { StepRingCard } from '../components/StepRingCard';
 import { LiquidGlassGroup, LiquidGlassView } from '../components/LiquidGlassSurface';
+import { useAdaptiveLayout } from '../hooks/useAdaptiveLayout';
 import {
   fetchPedometerSnapshot,
   hapticTap,
@@ -231,14 +232,24 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
   };
 
   const latest = bodyMetrics[bodyMetrics.length - 1];
+  const layout = useAdaptiveLayout();
 
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: layout.horizontalPadding },
+        ]}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
       >
+        <View
+          style={[
+            styles.adaptiveContainer,
+            layout.isSplitLayout && { maxWidth: layout.maxContentWidth },
+          ]}
+        >
         <View style={styles.headerRow}>
           <Text style={styles.largeTitle}>体态与力量</Text>
           <LiquidGlassGroup spacing={8} style={styles.headerActions}>
@@ -354,70 +365,75 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
           </ScrollView>
         )}
 
-        {/* Main Apple Health Trend Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{chartConfig.title}</Text>
-          <View style={{ marginTop: 10 }}>
-            <AppleLineChart
-              data={chartConfig.points}
-              unit={chartConfig.unit}
-              accentColor={chartConfig.accentColor}
-              emptyText={chartConfig.emptyText}
+        {/* Responsive Split on iPhone Duo unfolded & iPad mini 8 */}
+        <View style={layout.isSplitLayout ? styles.splitColumns : styles.stackedColumns}>
+          <View style={layout.isSplitLayout ? styles.splitLeft : styles.stackedColumns}>
+            {/* Main Apple Health Trend Card */}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{chartConfig.title}</Text>
+              <View style={{ marginTop: 10 }}>
+                <AppleLineChart
+                  data={chartConfig.points}
+                  unit={chartConfig.unit}
+                  accentColor={chartConfig.accentColor}
+                  emptyText={chartConfig.emptyText}
+                />
+              </View>
+            </View>
+
+            {/* Latest Measurements Snapshot Grid */}
+            {latest && (
+              <View style={styles.snapshotGrid}>
+                <View style={styles.snapCard}>
+                  <Text style={styles.snapLabel}>最新体重</Text>
+                  <Text style={styles.snapVal}>{latest.weightKg} kg</Text>
+                </View>
+                <View style={styles.snapCard}>
+                  <Text style={styles.snapLabel}>体脂率</Text>
+                  <Text style={styles.snapVal}>
+                    {latest.bodyFatPct ? `${latest.bodyFatPct}%` : '--'}
+                  </Text>
+                </View>
+                <View style={styles.snapCard}>
+                  <Text style={styles.snapLabel}>胸围 / 腰围</Text>
+                  <Text style={styles.snapVal}>
+                    {latest.chestCm ?? '--'} / {latest.waistCm ?? '--'}
+                  </Text>
+                </View>
+                <View style={styles.snapCard}>
+                  <Text style={styles.snapLabel}>臂围 / 腿围</Text>
+                  <Text style={styles.snapVal}>
+                    {latest.armCm ?? '--'} / {latest.thighCm ?? '--'}
+                  </Text>
+                </View>
+              </View>
+            )}
+          </View>
+
+          <View style={layout.isSplitLayout ? styles.splitRight : styles.stackedColumns}>
+            {/* Hardware Pedometer Card (kept neatly in Body tab) */}
+            <StepRingCard
+              snapshot={pedometer}
+              liveBonusSteps={liveBonusSteps}
+              goal={settings.dailyStepGoal}
+              onRequestPermission={() => {
+                hapticTap(settings.hapticsEnabled);
+                loadSteps(true);
+              }}
+              onRefresh={() => {
+                hapticTap(settings.hapticsEnabled);
+                loadSteps(false);
+              }}
             />
-          </View>
-        </View>
 
-        {/* Latest Measurements Snapshot Grid */}
-        {latest && (
-          <View style={styles.snapshotGrid}>
-            <View style={styles.snapCard}>
-              <Text style={styles.snapLabel}>最新体重</Text>
-              <Text style={styles.snapVal}>{latest.weightKg} kg</Text>
-            </View>
-            <View style={styles.snapCard}>
-              <Text style={styles.snapLabel}>体脂率</Text>
-              <Text style={styles.snapVal}>
-                {latest.bodyFatPct ? `${latest.bodyFatPct}%` : '--'}
-              </Text>
-            </View>
-            <View style={styles.snapCard}>
-              <Text style={styles.snapLabel}>胸围 / 腰围</Text>
-              <Text style={styles.snapVal}>
-                {latest.chestCm ?? '--'} / {latest.waistCm ?? '--'}
-              </Text>
-            </View>
-            <View style={styles.snapCard}>
-              <Text style={styles.snapLabel}>臂围 / 腿围</Text>
-              <Text style={styles.snapVal}>
-                {latest.armCm ?? '--'} / {latest.thighCm ?? '--'}
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {/* Hardware Pedometer Card (kept neatly in Body tab) */}
-        <StepRingCard
-          snapshot={pedometer}
-          liveBonusSteps={liveBonusSteps}
-          goal={settings.dailyStepGoal}
-          onRequestPermission={() => {
-            hapticTap(settings.hapticsEnabled);
-            loadSteps(true);
-          }}
-          onRefresh={() => {
-            hapticTap(settings.hapticsEnabled);
-            loadSteps(false);
-          }}
-        />
-
-        {/* History List */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>体态日志（{bodyMetrics.length}）</Text>
-          {bodyMetrics.length === 0 ? (
-            <Text style={styles.emptyLog}>暂无体态记录，点击右上角「+ 记录」开始追踪变化。</Text>
-          ) : (
-            [...bodyMetrics].reverse().map((m, idx) => (
-              <View key={m.id} style={[styles.logRow, idx > 0 && styles.logRowBorder]}>
+            {/* History List */}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>体态日志（{bodyMetrics.length}）</Text>
+              {bodyMetrics.length === 0 ? (
+                <Text style={styles.emptyLog}>暂无体态记录，点击右上角「+ 记录」开始追踪变化。</Text>
+              ) : (
+                [...bodyMetrics].reverse().map((m, idx) => (
+                  <View key={m.id} style={[styles.logRow, idx > 0 && styles.logRowBorder]}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.logDate}>{m.dateISO}</Text>
                   <Text style={styles.logSpec}>
@@ -446,6 +462,9 @@ export const BodyMetricsScreen: React.FC<BodyMetricsScreenProps> = ({ onOpenVoic
               </View>
             ))
           )}
+            </View>
+          </View>
+        </View>
         </View>
       </ScrollView>
 
@@ -568,9 +587,30 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   content: {
-    paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: Platform.OS === 'ios' ? 40 : 120,
+    alignItems: 'center',
+  },
+  adaptiveContainer: {
+    width: '100%',
+    gap: 14,
+  },
+  stackedColumns: {
+    gap: 14,
+  },
+  splitColumns: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 18,
+  },
+  splitLeft: {
+    flex: 1.12,
+    minWidth: 0,
+    gap: 14,
+  },
+  splitRight: {
+    flex: 0.88,
+    minWidth: 0,
     gap: 14,
   },
   headerRow: {
